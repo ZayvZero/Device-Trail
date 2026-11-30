@@ -1,4 +1,5 @@
--- Device Trail: server rules for sanitizing and admin renames.
+-- Device Trail: server rules for sanitizing, admin renames, and role protection.
+-- Status: run in Supabase Nov 30, 2026 (sections 1 to 3).
 -- Run once in Supabase: SQL Editor, New query, paste all of this, Run.
 -- Safe to run again; it replaces the old versions.
 
@@ -52,8 +53,33 @@ create trigger devices_sanitizing
   before insert or update on public.devices
   for each row execute function public.enforce_sanitizing();
 
--- 3. Check: run these two lines and look at the results. The first lists who can read and write
--- the devices table. The second lists every rule on it; you should see devices_sanitizing and
--- the history lock from stage 2.
-select policyname, cmd, roles from pg_policies where tablename = 'devices';
-select tgname from pg_trigger where tgrelid = 'public.devices'::regclass and not tgisinternal;
+-- 3. Role protection. Each person can save their own profile name, and the role lives on that same row.
+-- Without this rule a tech could set their own role to admin from the browser. With it, roles can only
+-- be changed here in the SQL Editor. Name changes and new sign ins still work. Added Nov 30, 2026.
+create or replace function public.protect_role() returns trigger
+language plpgsql as $f$
+begin
+  if current_user in ('authenticated','anon')
+     and new.role is distinct from (case when tg_op = 'INSERT' then 'tech' else old.role end) then
+    raise exception 'Only an admin can change roles.';
+  end if;
+  return new;
+end $f$;
+
+drop trigger if exists profiles_protect_role on public.profiles;
+create trigger profiles_protect_role before insert or update on public.profiles
+  for each row execute function public.protect_role();
+
+-- 4. Check: run this on its own and look at the one table it returns.
+-- Expect: devices_sanitizing on devices (insert, update), device_events_locked on device_events
+-- (update, delete; this is the stage 2 history lock), profiles_protect_role on profiles, the team
+-- policies for each table, and each person's role. There should be no delete policy on devices.
+select 'policy'::text as kind, tablename::text as tbl, policyname::text as name, cmd::text as detail
+from pg_policies where schemaname = 'public'
+union all
+select 'trigger', event_object_table::text, trigger_name::text, event_manipulation::text
+from information_schema.triggers where trigger_schema = 'public'
+union all
+select 'role', 'profiles', coalesce(name, ''), role
+from public.profiles
+order by 1, 2;
