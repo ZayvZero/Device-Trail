@@ -420,11 +420,11 @@ function sanFields(p){ return `<label class="chk"><input type="checkbox" id="${p
   <div class="datebar" id="${p}SanWrap" hidden><label for="${p}SanDate" class="meta">Date sanitized</label><input type="date" id="${p}SanDate" value="${today()}" max="${today()}"></div>`; }
 const sanVal=p=>$("#"+p+"San")?.checked ? {date:$("#"+p+"SanDate")?.value||today()} : null;
 const FAIL_TYPES=["Electrical","Mechanical","Optical or laser","Software","Handpiece","Cooling","Cosmetic","No fault found","Other"];
-const SOURCES = ["Shipment","Rep return","Customer return","At a practice","With a rep","Other"];
+const SOURCES = ["Shipment","Warehouse","Rep return","Customer return","Event return","At a practice","With a rep"];
 // Sources that mean the unit is out there right now, and the location each one sets
 const SOURCE_LOC={"At a practice":"customer","With a rep":"rep"};
 // Sources that mean it just came back from the field and needs sanitizing
-const RETURN_SOURCES=["Rep return","Customer return"];
+const RETURN_SOURCES=["Rep return","Customer return","Event return"];
 
 const AREAS=[{id:"capital",name:"Capital",desc:"Devices with their own serial: check-in, floor, custody, D&Rs"},{id:"bio",name:"Bio",desc:"Biologics by lot, batch, and expiration"},{id:"other",name:"Other",desc:"Anything that doesn't fit the first two"}];
 const AKEY="device-trail-area";
@@ -1765,7 +1765,7 @@ async function submitCheckin(e){
   const hk=HOLDER[loc], holder=hk?$("#ciWho").value.trim():"", holderRef=hk==="customer"?$("#ciRef").value.trim():"";
   if(hk && !holder){ err.textContent=WHO[hk].need; err.hidden=false; $("#ciWho").focus(); return; }
   const src=segVal("source"), fromField=RETURN_SOURCES.includes(src), san=sanVal("ci");
-  if(fromField && !SAN_OK_LOCS.includes(loc) && !OUT.includes(loc) && !san){ err.textContent=`A ${src.toLowerCase()} waits at Check-in until it's sanitized. Pick Check-in, or check "Sanitized it".`; err.hidden=false; return; }
+  if(fromField && !SAN_OK_LOCS.includes(loc) && !OUT.includes(loc) && !san){ err.textContent=`${/^[aeiou]/i.test(src)?"An":"A"} ${src.toLowerCase()} waits at Check-in until it's sanitized. Pick Check-in, or check "Sanitized it".`; err.hidden=false; return; }
   if(!(await practiceOk("ci", hk))) return;
   const doc={serial, model:$("#ciModel").value.trim(), mfr:mfrVal("ciMfr"), mfg, gtin:$("#ciGtin").value||"", source:src, sourceNote:$("#ciNote").value.trim(),
     location:loc, unitType:$("#ciType").value, condition:segVal("cicond"), cosmetic:$("#ciCos").checked?"Yes":"", holder, holderRef, createdAt:at, updatedAt:at, createdBy:state.me, entry:typed?"typed":"scanned",
