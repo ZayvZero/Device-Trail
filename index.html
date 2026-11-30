@@ -1488,7 +1488,7 @@ let ciAuto="";
 // One door for scanning. mode "scan": find a unit or add it. mode "shipment": warehouse check-in of new stock.
 let scanMode="scan", scanKnownId=null;
 const scanBusy=()=>!!scanKnownId;
-function openCheckin(serial="", mode="scan"){ ciAuto=""; scanMode=mode; scanKnownId=null; clearPending();
+function openCheckin(serial="", mode="scan"){ ciAuto=""; scanMode=mode; scanKnownId=null; clearPending(); lastProduct="";
   state.openId=null; bulkMode=false;
   const ship=mode==="shipment", defLoc=ship?"checkin":(myZone==="service"?"intake":"checkin");
   const dlg=$("#dlg");
@@ -2114,7 +2114,7 @@ async function startBarcodeLoop(){
     const v=$("#cam");
     if(v?.videoWidth){
       n++;
-      if(!bulkMode && n>=40 && n%10===0){ $("#ocrstat").textContent="No barcode found. This label may be printed text only. Line up the serial inside the box and tap Read text."; document.querySelector('[data-act="capture"]')?.classList.add("pulse"); }
+      if(!bulkMode && n>=40 && n%10===0){ { const m=lastProduct&&$("#ciGtin")?.value?guessModel("",lastProduct):""; $("#ocrstat").textContent=lastProduct&&$("#ciGtin")?.value?`Got the product code${m?` (${m})`:""}. The serial is printed text on this label. Line up the number line inside the box and tap Read text.`:"No barcode found. This label may be printed text only. Line up the serial inside the box and tap Read text."; } document.querySelector('[data-act="capture"]')?.classList.add("pulse"); }
       else if(n===1||n%10===0) $("#ocrstat").textContent=`Looking for a barcode. Camera ${v.videoWidth}x${v.videoHeight}, reader: ${bcDetector?"built-in + backup":"backup"}${(ZW||reader)?"":" (loading)"}. ${bulkMode&&(bcDetector||ZW)?"Several labels in view at once is fine, or sweep across them one by one.":"Hold the label inside the box, 4 to 6 inches away. Small square codes read too."}`;
       let val=null, fmt="", eng="";
       try{
