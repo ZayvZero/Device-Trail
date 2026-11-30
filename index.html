@@ -1693,7 +1693,7 @@ function renderBulk(){
 }
 let bulkConfirm="";
 async function bulkScan(val, fmt, engine){
-  const stat=$("#ocrstat"); val=String(val).trim(); if(!val) return false;
+  const stat=$("#ocrstat"); val=stripAim(val); if(!val) return false;
   const typed = engine==="scanner gun or keyboard";
   if(bulkKind==="move"){ if(!typed && bulkSeen.has(val)) return false; bulkSeen.add(val); return bulkMoveScan(val,fmt); }
   if(!typed && bulkSeen.has(val)) return false;
@@ -1742,7 +1742,7 @@ function segVal(name){ const b=document.querySelector(`[data-seg="${name}"] [ari
 
 async function submitCheckin(e){
   e.preventDefault();
-  let serial=$("#ciSerial").value.trim(); const err=$("#ciErr");
+  let serial=stripAim($("#ciSerial").value); if(serial!==$("#ciSerial").value.trim()) $("#ciSerial").value=serial; const err=$("#ciErr");
   { const gs=splitGtinSerial(serial); if(gs && /^\d{12,14}[-_.]/.test(serial.replace(/\s+/g,""))){ serial=gs.serial; $("#ciSerial").value=serial; if(!$("#ciGtin").value) $("#ciGtin").value=gs.gtin; const m=guessModel(serial,gs.gtin); if(m&&!$("#ciModel").value.trim()) $("#ciModel").value=m; } }
   if(!serial){ err.textContent="Enter the serial number."; err.hidden=false; return; }
   const existing=findBySerial(serial);
@@ -2036,7 +2036,10 @@ async function downloadCsv(fn, csv){
 const NO_CHECKSUM=/code_?39|codabar|itf|^$/i;
 const SHAPE_PREFIX=[[/^EQ/i,/^EQ\d{8}EX\d{2}$/i]];
 let readVotes=new Map();
+// Some readers put a symbology tag like ]C1 (Code 128) or ]d2 (Data Matrix) in front of the data. It is not part of the serial.
+const stripAim=v=>String(v??"").trim().replace(/^\][A-Za-z][0-9A-Za-z]/,"");
 function confirmRead(val, fmt){
+  val=stripAim(val);
   for(const [pre,full] of SHAPE_PREFIX) if(pre.test(val) && !full.test(val)){ noteMisread(); return false; }
   if(!NO_CHECKSUM.test(String(fmt||""))) return true;
   const t=Date.now();
@@ -2219,6 +2222,7 @@ function guessModel(serial, gtin){
 }
 let lastProduct="";
 function onBarcode(val, fmt, engine){
+  val=stripAim(val);
   if(bulkMode){ bulkScan(val,fmt,engine); return false; }
   if(productOnly(val, fmt)){
     const g=gtin14(val); const model=guessModel("", g);
