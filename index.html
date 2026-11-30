@@ -1434,7 +1434,7 @@ function addPhotos(files,k="photos"){
 function clearPending(){ pendingPhotos=[]; pendingForm=[]; closeShots(); }
 // In-app camera that stays open, so you can snap several photos or form pages in a row
 async function openShots(k){
-  shotKind=k; const cam=$("#shotCam"); if(!cam) return;
+  shotKind=k; const cam=$("#shotCam"); if(!cam) return; if($("#camwrap")) camStop();
   $(k==="form"?"#fmSlot":"#phSlot").appendChild(cam); stopShots();
   if(!navigator.mediaDevices?.getUserMedia){ $("#phCam").value=""; $("#phCam").click(); return; }
   try{
@@ -1488,7 +1488,7 @@ let ciAuto="";
 // One door for scanning. mode "scan": find a unit or add it. mode "shipment": warehouse check-in of new stock.
 let scanMode="scan", scanKnownId=null;
 const scanBusy=()=>!!scanKnownId;
-function openCheckin(serial="", mode="scan"){ ciAuto=""; scanMode=mode; scanKnownId=null;
+function openCheckin(serial="", mode="scan"){ ciAuto=""; scanMode=mode; scanKnownId=null; clearPending();
   state.openId=null; bulkMode=false;
   const ship=mode==="shipment", defLoc=ship?"checkin":(myZone==="service"?"intake":"checkin");
   const dlg=$("#dlg");
@@ -1520,10 +1520,12 @@ function openCheckin(serial="", mode="scan"){ ciAuto=""; scanMode=mode; scanKnow
     <div class="quick"><div><label for="ciType">Unit type</label><select id="ciType"><option value="">Not set</option>${UNIT_TYPES.map(u=>`<option${ship&&u==="New"?" selected":""}>${u}</option>`).join("")}</select></div></div>
     <label>What shape is it in?</label><div class="seg" data-seg="cicond">${CONDITIONS.map(c=>`<button type="button" aria-pressed="${ship&&c==="New"}">${c}</button>`).join("")}</div>
     <label class="chk"><input type="checkbox" id="ciCos"> Cosmetic damage</label>
+    <div id="ciPhHomeNew">${scanPhotoBlock()}</div>
     <p class="err" id="ciErr" hidden></p>
     <div class="actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="submit" class="btn primary">${ship?"Check in":"Add it"}</button></div>
     </div>
   </form></div></div>`;
+  scanPhBlk=$("#ciPhotos");
   if(!dlg.open) dlg.showModal();
   if(serial && findBySerial(serial)) showKnown(findBySerial(serial));
   else setTimeout(()=>$(serial?"#ciModel":"#ciSerial")?.focus(),50);
@@ -1532,7 +1534,7 @@ function openCheckin(serial="", mode="scan"){ ciAuto=""; scanMode=mode; scanKnow
 function showKnown(id){
   const d=state.devices.get(id); if(!d) return; scanKnownId=id;
   $("#ciNew").hidden=true; const k=$("#ciKnown"); k.hidden=false; $("#ciTitle").textContent="Unit on file";
-  if(d.voided||d.archived){ k.innerHTML=`<div class="nudge shelf"><span>${esc(d.serial)} is ${d.voided?"voided":"archived"}.</span><button type="button" class="btn" data-open="${esc(id)}">Open it</button></div>`; return; }
+  if(d.voided||d.archived){ if(scanPhBlk) scanPhBlk.hidden=true; k.innerHTML=`<div class="nudge shelf"><span>${esc(d.serial)} is ${d.voided?"voided":"archived"}.</span><button type="button" class="btn" data-open="${esc(id)}">Open it</button></div>`; return; }
   const by=[...(d.events||[])].reverse().find(e=>e.t==="move"||e.t==="seen")?.by;
   const here=isOut(d)?whereOut(d):`in ${LOC[d.location]?.name}`;
   const opts=["customer","rep","checkin","intake"].filter(l=>l!==d.location||HOLDER[l]);
@@ -1546,8 +1548,10 @@ function showKnown(id){
     <label>Condition</label><div class="seg" data-seg="sccond">${CONDITIONS.map(c=>`<button type="button" aria-pressed="${c===d.condition}">${c}</button>`).join("")}</div>
     <label class="chk"><input type="checkbox" id="scCos"${d.cosmetic==="Yes"?" checked":""}> Cosmetic damage</label>
     <label for="scNote">Note (optional)</label><input type="text" id="scNote" placeholder="Anything worth noting">
+    <div id="ciPhHomeKnown"></div>
     <p class="err" id="scErr" hidden></p>
     <div class="actions"><button type="button" class="btn ghost" data-open="${esc(id)}">Open full record</button><button type="button" class="btn primary" data-act="scansave">Save</button></div>`;
+  placeScanPhotos("ciPhHomeKnown");
   scanKnownSync();
 }
 function scanDest(){ const b=document.querySelector('[data-seg="scdest"] [aria-pressed="true"]'); if(!b) return ""; return b.dataset.loc==="__same"?state.devices.get(scanKnownId)?.location||"":b.dataset.loc==="__other"?$("#scOther").value:b.dataset.loc; }
@@ -1570,14 +1574,17 @@ async function saveScanKnown(){
   if(sanBlocks(d,dest) && !san){ err.textContent=`It's back from the field, so it goes to Check-in until it's sanitized. Pick Check-in, or check "Sanitized it".`; err.hidden=false; return; }
   if(!(await practiceOk("sc", k))) return;
   const sameSpot=dest===d.location && (!k || (d.holder||"").toLowerCase()===holder.toLowerCase());
+  let ph=null; try{ ph=await scanPhotoEntry(now(), err); }catch{ return; }
   const ok=await writeDevice(id,x=>{ x.events=x.events||[]; const at=now();
     if(sameSpot){ x.events.push({t:"seen",loc:dest,at,by:state.me,...(holder?{holder}:{}),...(note?{note}:{})});
       if(k==="customer" && holderRef && holderRef!==(x.holderRef||"")){ x.events.push({t:"field",field:"holderRef",from:x.holderRef||"",to:holderRef,at,by:state.me}); x.holderRef=holderRef; }
       if(san) x.events.push({t:"sanitized",date:san.date,at,by:state.me}); }
     else { if(sanBlocks(x,dest) && !san) throw {msg:"This unit needs sanitizing first. Nothing was saved."}; applyMove(x,dest,holder,holderRef,note,san,at); }
     if(cond && cond!==(x.condition||"")){ x.events.push({t:"field",field:"condition",from:x.condition||"",to:cond,at,by:state.me}); x.condition=cond; }
-    if(cos!==(x.cosmetic||"")){ x.events.push({t:"field",field:"cosmetic",from:x.cosmetic||"",to:cos,at,by:state.me}); x.cosmetic=cos; } });
+    if(cos!==(x.cosmetic||"")){ x.events.push({t:"field",field:"cosmetic",from:x.cosmetic||"",to:cos,at,by:state.me}); x.cosmetic=cos; }
+    if(ph) x.events.push({...ph,at}); });
   if(!ok) return;
+  if(ph) clearPending();
   toast(sameSpot?`Confirmed ${d.serial} ${dest===d.location&&isOut(d)?whereOut(d):"in "+LOC[dest].name}`:`Moved ${d.serial} to ${LOC[dest].name}${holder?`: ${holder}`:""}`);
   openCheckin("",scanMode);
 }
@@ -1771,8 +1778,9 @@ async function submitCheckin(e){
     location:loc, unitType:$("#ciType").value, condition:segVal("cicond"), cosmetic:$("#ciCos").checked?"Yes":"", holder, holderRef, createdAt:at, updatedAt:at, createdBy:state.me, entry:typed?"typed":"scanned",
     events:[{t:"move",from:null,to:loc,at,by:state.me,note:hk?"Added where it is":"",...(holder?{holder}:{}),...(holderRef?{holderRef}:{}),...(fromField?{fromField:true}:{}),...(typed?{typed:true}:{})}]};
   if(san) doc.events.push({t:"sanitized",date:san.date,at,by:state.me});
+  try{ const ph=await scanPhotoEntry(at, err); if(ph) doc.events.push(ph); }catch{ return; }
   try{ await saveNew(id,doc); }catch(ex){ toast(ex?.code==="quota_exceeded"?"Storage is full. Export the log first.":"Couldn't add it. Try again."); return; }
-  state.devices.set(id,doc); toast(`Added ${serial}`); openCheckin("",scanMode);
+  state.devices.set(id,doc); { const n=doc.events.find(e=>e.t==="photos")?.photos?.length||0; toast(`Added ${serial}${n?` with ${n} photo${n>1?"s":""}`:""}`); } openCheckin("",scanMode);
 }
 
 // Condition follows the work: ready-type shelves mean Good, the defective closet means Defective
@@ -1934,6 +1942,27 @@ async function saveDocFix(){
   const ok=await writeDevice(id,x=>{ const cur=x.events[idx]; if(!cur||cur.at!==pre.at) throw new Error("moved");
     x.events[idx]={...cur,docType,note,edits:[...(cur.edits||[]),{at:now(),by:state.me,before:{docType:cur.docType,note:cur.note||""}}]}; });
   if(ok){ fixIdx=null; toast("Document fixed. The original is kept."); openDevice(id,true); }
+}
+// Optional photos on the scan screen. One block, moved between the new-unit and on-file layouts.
+let scanPhBlk=null;
+function scanPhotoBlock(){
+  return `<div id="ciPhotos" class="ciphotos"><label>Photos <span class="meta">(optional)</span></label>
+    <div class="files"><button type="button" class="btn" data-act="shots" data-kind="photos">Take photos</button><button type="button" class="btn ghost" data-act="phlib">From library</button></div>
+    <input type="file" id="phCam" accept="image/*" capture="environment" hidden><input type="file" id="phLib" accept="image/*" multiple hidden>
+    <div id="phSlot"></div><div class="phlist" id="phList">${phThumbs("photos")}</div>
+    <div class="shotcam" id="shotCam" hidden><video id="shotVid" playsinline muted autoplay></video>
+      <div class="shotbar"><span class="meta" id="shotCount"></span><button type="button" class="btn primary" data-act="shutter">Snap</button><button type="button" class="btn ghost" data-act="shotsdone">Done</button></div></div></div>`;
+}
+function placeScanPhotos(homeId){ const h=$("#"+homeId); if(scanPhBlk && h){ h.appendChild(scanPhBlk); scanPhBlk.hidden=false; } }
+// Upload the scan photos and return a photos entry for the trail, or null if there are none
+async function scanPhotoEntry(at, errEl){
+  const list=[...pendingPhotos]; if(!list.length) return null; closeShots();
+  const files=[];
+  for(let i=0;i<list.length;i++){ errEl.textContent=`Uploading photo ${i+1} of ${list.length}…`; errEl.hidden=false;
+    try{ const f=await storeFile(list[i]); if(list[i]._title) f.title=list[i]._title.trim(); files.push(f); }
+    catch(e){ errEl.textContent=(e?.msg||"Couldn't upload a photo.")+" Remove the photos to save the scan without them, and add them from the unit page later."; throw {photoFail:true}; } }
+  errEl.hidden=true;
+  return {t:"photos",at,by:state.me,photos:files,note:"At scan"};
 }
 function photoPanel(){
   return `<div class="files"><button type="button" class="btn" data-act="shots" data-kind="photos">Take photos</button><button type="button" class="btn ghost" data-act="phlib">From library</button></div>
@@ -2258,7 +2287,7 @@ function onBarcode(val, fmt, engine){
   syncMfr(); if(!$("#ciMfg").value && yearFromSerial(serial)){ $("#ciMfg").value=yearFromSerial(serial); filled.push("manufacture year"); }
   const existing=findBySerial(serial);
   if(existing){ showKnown(existing); $("#ocrstat").textContent="Found it."; return false; }
-  $("#ciNew").hidden=false; $("#ciKnown").hidden=true; scanKnownId=null;
+  $("#ciNew").hidden=false; $("#ciKnown").hidden=true; scanKnownId=null; placeScanPhotos("ciPhHomeNew");
   const list=filled.length>1?filled.slice(0,-1).join(", ")+" and "+filled.slice(-1):filled[0];
   $("#ocrstat").textContent = existing ? "That serial is already on file. Check in will offer to open it." : `Filled in ${list}. Give it a quick look and check in.`;
   const raw=val.replace(/[\u0000-\u001f]/g,"·");
@@ -2593,7 +2622,7 @@ document.addEventListener("click", e=>{
 document.addEventListener("change", e=>{ if(e.target.matches?.("[data-mfrsel]")){ const o=$("#"+e.target.id+"Other"); if(o){ o.hidden=e.target.value!=="__other"; if(!o.hidden) o.focus(); } return; } const lf=e.target.dataset?.logf; if(lf){ state.log[lf]=e.target.value; render(); return; } const f=e.target.dataset?.field; if(f && state.openId) setField(f, e.target.value);
   const rf=e.target.dataset?.repf; if(rf){ state.rep[rf]=e.target.value; render(); } });
 document.addEventListener("input", e=>{ if(e.target.id==="ciModel") syncMfr();
-  if(e.target.id==="ciSerial"){ const id=findBySerial(e.target.value); if(id) showKnown(id); else if(scanKnownId){ scanKnownId=null; $("#ciKnown").hidden=true; $("#ciNew").hidden=false; $("#ciTitle").textContent=scanMode==="shipment"?"Check in a shipment":"Scan a unit"; } }
+  if(e.target.id==="ciSerial"){ const id=findBySerial(e.target.value); if(id) showKnown(id); else if(scanKnownId){ scanKnownId=null; $("#ciKnown").hidden=true; $("#ciNew").hidden=false; placeScanPhotos("ciPhHomeNew"); $("#ciTitle").textContent=scanMode==="shipment"?"Check in a shipment":"Scan a unit"; } }
   if(e.target.id==="logSerial"){ state.log.serial=e.target.value; render(); const i=$("#logSerial"); if(i){ i.focus(); const n=i.value.length; try{ i.setSelectionRange(n,n); }catch{} } } });
 document.addEventListener("change", e=>{ if(e.target.id==="qCos" && state.openId){ setField("cosmetic", e.target.checked?"Yes":""); return; }
   if(/San$/.test(e.target.id||"")){ const w=$("#"+e.target.id+"Wrap"); if(w) w.hidden=!e.target.checked; if(e.target.id==="bmSan") renderMoveList(); if(e.target.id==="scSan") scanKnownSync(); }
