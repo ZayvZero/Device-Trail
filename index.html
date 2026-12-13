@@ -1091,7 +1091,7 @@ function floorView(){
   const first=FLOOR_FIRST[myZone]||FLOOR_FIRST.service, cnt=ids=>all.filter(d=>ids.includes(d.location)).length;
   const doors=state.canWrite?`<div class="doorbar${myZone==="warehouse"?" wh":""}">${myZone==="warehouse"
       ?`<button class="btn primary" data-act="shipment">Check in a shipment</button><button class="btn" data-act="bulk">Bulk check-in</button><button class="btn ghost" data-act="checkin">Scan a unit</button>`
-      :`<button class="btn primary" data-act="checkin">Scan a unit</button><button class="btn" data-act="bulkmove">Bulk move</button><button class="btn ghost" data-act="shipment">Check in a shipment</button>`}</div>`:"";
+      :`<button class="btn primary" data-act="checkin">Scan a unit</button><button class="btn" data-act="bulkmove">Bulk move</button>`}</div>`:"";
   const picker=`<div class="toolbar zonebar"><span class="meta">I work in</span><div class="seg" data-seg="myzone">${[["service","Service"],["warehouse","Warehouse"]].map(([v,t])=>`<button type="button" data-zone="${v}" aria-pressed="${myZone===v}">${icon(v==="service"?"wrench":"box")}${t}</button>`).join("")}</div></div>`;
   const zc=t=>t==="Service"?" z-service":t==="Warehouse"?" z-warehouse":"", zi=t=>t==="Service"?icon("wrench"):t==="Warehouse"?icon("box"):"";
   const block=(title,ids)=>ids.length?`<h2 class="zone-h${zc(title)}">${zi(title)}${esc(title)} <span class="count">${cnt(ids)}</span></h2><div class="floor">${ids.map(id=>section(LOC[id])).join("")}</div>`:"";
@@ -1238,9 +1238,9 @@ function holdersView(){
       const ref=refOf(kind,n); return `<button class="row" data-holder="${esc(n)}" data-kind="${kind}" data-ref="${esc(ref)}"><span class="serial">${esc(n)}</span><span class="count">${ds.length}</span>
         <span class="meta">${[ref?`Velocity ${ref}`:"",...parts,types.join(", ")].filter(Boolean).join(" · ")}</span><span class="meta">${esc([...new Set(ds.map(d=>d.model).filter(Boolean))].join(", "))}</span></button>`;}).join("")
       :`<div class="empty">${empty}</div>`}</div></details>`; };
-  return block("rep","Reps holding devices","No devices are out with reps. Transfer one to With rep and name the rep.")
-    + block("customer","Customers","No devices are at customers or sold yet.")
-    + block("event","Out at events","No event units are out right now. Event units in the warehouse live in Marketing until they ship.");
+  return block("rep","Rep devices","No devices are out with reps. Transfer one to With rep and name the rep.")
+    + block("customer","Customer devices","No devices are at customers or sold yet.")
+    + block("event","Devices at events","No event units are out right now. Event units in the warehouse live in Marketing until they ship.");
 }
 function holderDetail(h){
   const same=d=>(h.ref && (d.holderRef||"").trim().toLowerCase()===h.ref.trim().toLowerCase()) || (d.holder||"Name not recorded")===h.name;
