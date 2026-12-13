@@ -591,11 +591,66 @@ function diffOp(id,base,next){
   for(const k of Object.keys(base)) if(!(k in next)) unset.push(k);
   return {kind:"update",id,set,unset,add:ne.slice(be.length).map(e=>({...e,offline:true}))};
 }
+/* ---------- Photos waiting to upload ----------
+   Scan photos taken with no signal are kept on this phone (IndexedDB holds the pictures, the job list sits
+   beside the change queue). The scan itself saves right away. When signal returns, after the changes upload,
+   each job uploads its photos and adds an "At scan" photos entry to that unit's trail. */
+const PQKEY="device-trail-photo-queue";
+let photoDb=null;
+function openPhotoDb(){
+  if(photoDb) return photoDb;
+  photoDb=new Promise((res,rej)=>{ try{ const r=indexedDB.open("device-trail-photos",1);
+    r.onupgradeneeded=()=>r.result.createObjectStore("blobs");
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } });
+  photoDb.catch(()=>{ photoDb=null; });
+  return photoDb;
+}
+async function photoStore(mode,fn){ const db=await openPhotoDb();
+  return new Promise((res,rej)=>{ const tx=db.transaction("blobs",mode); const out=fn(tx.objectStore("blobs"));
+    tx.oncomplete=()=>res(out?.result); tx.onerror=tx.onabort=()=>rej(tx.error); }); }
+const putPhoto=(key,val)=>photoStore("readwrite",st=>{ st.put(val,key); });
+const getPhoto=key=>photoStore("readonly",st=>st.get(key));
+const delPhoto=key=>photoStore("readwrite",st=>{ st.delete(key); }).catch(()=>{});
+// Keep the scan photos on this phone. Returns how many were kept, or throws if this phone can't hold them.
+async function holdScanPhotos(list, at){
+  const keys=[];
+  for(const f of list){ const blob=await shrinkImage(f); const key=uid();
+    await putPhoto(key,{blob,name:f.name||"photo.jpg",title:(f._title||"").trim()}); keys.push(key); }
+  return {keys,at,count:keys.length};
+}
+function queuePhotos(id, held){
+  const q=readQ(PQKEY); q.push({qid:uid(),id,keys:held.keys,at:held.at,by:state.me,note:"At scan"});
+  writeQ(PQKEY,q); updQueueBadge();
+}
+async function flushPhotos(){
+  let q=readQ(PQKEY);
+  while(q.length){ const job=q[0]; let fail="";
+    try{
+      const cur=await store.fresh(job.id);
+      if(!cur) fail="Its photos couldn't attach: the unit isn't on the server.";
+      else {
+        const files=[];
+        for(const key of job.keys){ const v=await getPhoto(key); if(!v) continue;
+          const path=`${uid()}.jpg`; const {error}=await sb.storage.from("files").upload(path,v.blob,{contentType:"image/jpeg"});
+          if(error) throw (isNetErr(error)?{code:"net"}:{msg:"The server turned down a photo."});
+          files.push({path,name:v.name,type:"image/jpeg",...(v.title?{title:v.title}:{})}); }
+        if(files.length){ let done=false;
+          for(let tries=0; tries<3 && !done; tries++){ const c=tries?await store.fresh(job.id):cur;
+            try{ await store.save(job.id,applyOp(c,{kind:"update",add:[{t:"photos",at:job.at,by:job.by,photos:files,note:job.note,offline:true}],at:now()}),c.updatedAt); done=true; }
+            catch(e){ if(e?.code!=="stale") throw e; } }
+          if(!done) throw {code:"net"}; }
+      }
+    }catch(e){ if(isNetErr(e)) break; fail=e?.msg||"The photos couldn't upload."; }
+    job.keys.forEach(delPhoto);
+    q=readQ(PQKEY).filter(x=>x.qid!==job.qid); writeQ(PQKEY,q);
+    if(fail){ const d=state.devices.get(job.id)||{}; const x=readQ(QXKEY); x.push({id:job.id,serial:d.serial||"",why:fail}); writeQ(QXKEY,x); }
+  }
+}
 let flushing=false;
 async function flushQueue(){
   if(flushing || !sb || state.mode!=="shared" || !navigator.onLine) return; flushing=true;
   try{
-    if(readQ(QKEY).length){ let ses=null; try{ ses=(await sb.auth.getSession()).data.session; }catch{}
+    if(readQ(QKEY).length||readQ(PQKEY).length){ let ses=null; try{ ses=(await sb.auth.getSession()).data.session; }catch{}
       if(!ses){ showBannerHtml(`Your sign-in expired. Sign in again to upload ${readQ(QKEY).length} change${readQ(QKEY).length>1?"s":""} saved on this phone. They're kept until then. <button class="btn primary" data-act="signout">Sign in</button>`); return; } }
     let q=readQ(QKEY);
     while(q.length){ const op=q[0]; let done=false, fail="";
@@ -614,22 +669,23 @@ async function flushQueue(){
       q=readQ(QKEY).filter(x=>x.qid!==op.qid); writeQ(QKEY,q);
       if(fail){ const d=op.doc||state.devices.get(op.id)||{}; const x=readQ(QXKEY); x.push({...op,serial:d.serial||"",why:fail}); writeQ(QXKEY,x); }
     }
+    if(!readQ(QKEY).length && readQ(PQKEY).length) await flushPhotos();
   } finally { flushing=false; updQueueBadge(); store?.local?.(); }
 }
 function updQueueBadge(){
-  let b=$("#qbadge"); const n=readQ(QKEY).length, f=readQ(QXKEY).length;
+  let b=$("#qbadge"); const n=readQ(QKEY).length+readQ(PQKEY).length, f=readQ(QXKEY).length;
   if(!n && !f){ b?.remove(); return; }
   if(!b){ b=document.createElement("button"); b.id="qbadge"; b.className="qbadge"; b.dataset.act="queue"; document.body.appendChild(b); }
   b.textContent=n?`${n} waiting to upload`:`${f} couldn't upload`;
 }
 function showQueue(){
-  const q=readQ(QKEY), f=readQ(QXKEY);
+  const q=[...readQ(QKEY),...readQ(PQKEY).map(j=>({...j,serial:`photos for ${state.devices.get(j.id)?.serial||"a unit"}`}))], f=readQ(QXKEY);
   const nm=op=>esc(op.serial||op.doc?.serial||state.devices.get(op.id)?.serial||"Unit");
   showBannerHtml(`${q.length?`${q.length} change${q.length>1?"s are":" is"} saved on this phone and will upload when there's signal: ${q.map(nm).join(", ")}. Keep this page or app open until it's done. <button class="btn primary" data-act="flushnow">Upload now</button>`:""}
     ${f.length?`<div>${f.length} couldn't upload. ${f.map(o=>`<b>${nm(o)}</b>: ${esc(o.why)}`).join(" ")} <button class="btn ghost" data-act="clearfailed">I've handled these</button></div>`:""}
     <button class="btn ghost" data-act="skipcopy">Close</button>`);
 }
-setInterval(()=>{ if(readQ(QKEY).length) flushQueue(); },30000);
+setInterval(()=>{ if(readQ(QKEY).length||readQ(PQKEY).length) flushQueue(); },30000);
 function showBanner(msg){ const b=$("#banner"); b.textContent=msg; b.hidden=!msg; }
 function showBannerHtml(html){ const b=$("#banner"); b.innerHTML=html; b.hidden=!html; }
 
@@ -1605,10 +1661,11 @@ async function saveScanKnown(){
     else { if(sanBlocks(x,dest) && !san) throw {msg:"This unit needs sanitizing first. Nothing was saved."}; applyMove(x,dest,holder,holderRef,note,san,at); }
     if(cond && cond!==(x.condition||"")){ x.events.push({t:"field",field:"condition",from:x.condition||"",to:cond,at,by:state.me}); x.condition=cond; }
     if(cos!==(x.cosmetic||"")){ x.events.push({t:"field",field:"cosmetic",from:x.cosmetic||"",to:cos,at,by:state.me}); x.cosmetic=cos; }
-    if(ph) x.events.push({...ph,at}); });
+    if(ph?.t) x.events.push({...ph,at}); });
   if(!ok) return;
+  if(ph?.held) queuePhotos(id,ph.held);
   if(ph) clearPending();
-  toast(sameSpot?`Confirmed ${d.serial} ${dest===d.location&&isOut(d)?whereOut(d):"in "+LOC[dest].name}`:`Moved ${d.serial} to ${LOC[dest].name}${holder?`: ${holder}`:""}`);
+  toast((sameSpot?`Confirmed ${d.serial} ${dest===d.location&&isOut(d)?whereOut(d):"in "+LOC[dest].name}`:`Moved ${d.serial} to ${LOC[dest].name}${holder?`: ${holder}`:""}`)+(ph?.held?`. ${ph.held.count} photo${ph.held.count>1?"s":""} will upload when there's signal`:""));
   openCheckin("",scanMode);
 }
 /* ---------- Bulk check-in ---------- */
@@ -1801,9 +1858,12 @@ async function submitCheckin(e){
     location:loc, unitType:$("#ciType").value, condition:segVal("cicond"), cosmetic:$("#ciCos").checked?"Yes":"", holder, holderRef, createdAt:at, updatedAt:at, createdBy:state.me, entry:typed?"typed":"scanned",
     events:[{t:"move",from:null,to:loc,at,by:state.me,note:hk?"Added where it is":"",...(holder?{holder}:{}),...(holderRef?{holderRef}:{}),...(fromField?{fromField:true}:{}),...(typed?{typed:true}:{})}]};
   if(san) doc.events.push({t:"sanitized",date:san.date,at,by:state.me});
-  try{ const ph=await scanPhotoEntry(at, err); if(ph) doc.events.push(ph); }catch{ return; }
-  try{ await saveNew(id,doc); }catch(ex){ toast(ex?.code==="quota_exceeded"?"Storage is full. Export the log first.":"Couldn't add it. Try again."); return; }
-  state.devices.set(id,doc); { const n=doc.events.find(e=>e.t==="photos")?.photos?.length||0; toast(`Added ${serial}${n?` with ${n} photo${n>1?"s":""}`:""}`); } openCheckin("",scanMode);
+  let held=null;
+  try{ const ph=await scanPhotoEntry(at, err); if(ph?.t) doc.events.push(ph); else if(ph?.held) held=ph.held; }catch{ return; }
+  let saved=false; try{ saved=await saveNew(id,doc); }catch(ex){ toast(ex?.code==="quota_exceeded"?"Storage is full. Export the log first.":"Couldn't add it. Try again."); return; }
+  if(!saved) return;
+  if(held){ queuePhotos(id,held); clearPending(); }
+  state.devices.set(id,doc); { const n=doc.events.find(e=>e.t==="photos")?.photos?.length||0; toast(`Added ${serial}${n?` with ${n} photo${n>1?"s":""}`:""}${held?`. ${held.count} photo${held.count>1?"s":""} will upload when there's signal`:""}`); } openCheckin("",scanMode);
 }
 
 // Condition follows the work: ready-type shelves mean Good, the defective closet means Defective
@@ -1896,7 +1956,7 @@ async function storeFile(file){
   if(sb && state.mode==="shared"){
     const path=`${uid()}.${isImg?"jpg":(ext&&DOC_EXT[ext]?ext:Object.keys(DOC_EXT).find(k=>DOC_EXT[k]===docType))}`;
     const {error}=await sb.storage.from("files").upload(path,blob,{contentType:type});
-    if(error) throw {msg:"Couldn't upload the file. Try again."};
+    if(error) throw {msg:"Couldn't upload the file. Try again.", net:isNetErr(error)};
     return {path,name,type};
   }
   if(assetsCap){
@@ -1978,12 +2038,18 @@ function scanPhotoBlock(){
 }
 function placeScanPhotos(homeId){ const h=$("#"+homeId); if(scanPhBlk && h){ h.appendChild(scanPhBlk); scanPhBlk.hidden=false; } }
 // Upload the scan photos and return a photos entry for the trail, or null if there are none
+// With no signal, the photos are kept on this phone instead ({held}) and upload later with the waiting changes.
 async function scanPhotoEntry(at, errEl){
   const list=[...pendingPhotos]; if(!list.length) return null; closeShots();
+  const hold=async()=>{ errEl.textContent="No signal. Keeping the photos on this phone…"; errEl.hidden=false;
+    try{ const held=await holdScanPhotos(list,at); errEl.hidden=true; return {held}; }
+    catch{ errEl.textContent="No signal, and this phone can't keep the photos for later. Remove the photos to save the scan without them, and add them from the unit page later."; throw {photoFail:true}; } };
+  if(sb && state.mode==="shared" && !navigator.onLine) return hold();
   const files=[];
   for(let i=0;i<list.length;i++){ errEl.textContent=`Uploading photo ${i+1} of ${list.length}…`; errEl.hidden=false;
     try{ const f=await storeFile(list[i]); if(list[i]._title) f.title=list[i]._title.trim(); files.push(f); }
-    catch(e){ errEl.textContent=(e?.msg||"Couldn't upload a photo.")+" Remove the photos to save the scan without them, and add them from the unit page later."; throw {photoFail:true}; } }
+    catch(e){ if(sb && state.mode==="shared" && (e?.net || !navigator.onLine)) return hold();
+      errEl.textContent=(e?.msg||"Couldn't upload a photo.")+" Remove the photos to save the scan without them, and add them from the unit page later."; throw {photoFail:true}; } }
   errEl.hidden=true;
   return {t:"photos",at,by:state.me,photos:files,note:"At scan"};
 }
@@ -2648,7 +2714,7 @@ document.addEventListener("click", e=>{
     case "savesp": saveSp(); break;
     case "copylocal": copyLocal(); break;
     case "queue": showQueue(); break;
-    case "flushnow": showBanner("Uploading…"); flushQueue().then(()=>{ readQ(QKEY).length?showQueue():showBanner(""); }); break;
+    case "flushnow": showBanner("Uploading…"); flushQueue().then(()=>{ (readQ(QKEY).length||readQ(PQKEY).length)?showQueue():showBanner(""); }); break;
     case "clearfailed": writeQ(QXKEY,[]); updQueueBadge(); showBanner(""); break;
     case "skipcopy": showBanner(""); break;
     case "ackclash": ackClash(); break;
