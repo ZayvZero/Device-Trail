@@ -10,7 +10,7 @@
 <style>
 :root{
   --bg:#E6EAEE; --surface:#FFFFFF; --surface-2:#F3F5F7; --ink:#14202B; --ink-2:#4A5866; --line:#CBD3DB;
-  --accent:#1F5FA8; --accent-ink:#FFFFFF;
+  --accent:#1F5FA8; --accent-ink:#FFFFFF; --zone-wh:#8A5A00; --zone-ink:#FFFFFF; --repair-ink:#FFFFFF;
   --t-neutral:#7A8794; --t-intake:#1F5FA8; --t-hazard:#D9A400; --t-red:#C2362F; --t-bench:#5B4FC4;
   --t-green:#2E8B57; --t-cpo:#9A5B13; --t-new:#16808A; --t-muted:#9AA6B2; --t-event:#B0397A;
   --display:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;
@@ -20,12 +20,12 @@
 }
 @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){
   --bg:#0F151B; --surface:#18212A; --surface-2:#1F2A35; --ink:#E7EDF2; --ink-2:#9FB0BF; --line:#2E3B48;
-  --accent:#5B9BE0; --accent-ink:#0B1218; --t-neutral:#8A98A6; --t-intake:#5B9BE0; --t-hazard:#E8BC2C; --t-red:#E2625B;
+  --accent:#5B9BE0; --accent-ink:#0B1218; --zone-wh:#E0A743; --zone-ink:#0B1218; --repair-ink:#0B1218; --t-neutral:#8A98A6; --t-intake:#5B9BE0; --t-hazard:#E8BC2C; --t-red:#E2625B;
   --t-bench:#8D84E6; --t-green:#4CB57B; --t-cpo:#C98B45; --t-new:#3BB1BB; --t-muted:#6B7886; --t-event:#E07AB4;
 }}
 :root[data-theme="dark"]{
   --bg:#0F151B; --surface:#18212A; --surface-2:#1F2A35; --ink:#E7EDF2; --ink-2:#9FB0BF; --line:#2E3B48;
-  --accent:#5B9BE0; --accent-ink:#0B1218; --t-neutral:#8A98A6; --t-intake:#5B9BE0; --t-hazard:#E8BC2C; --t-red:#E2625B;
+  --accent:#5B9BE0; --accent-ink:#0B1218; --zone-wh:#E0A743; --zone-ink:#0B1218; --repair-ink:#0B1218; --t-neutral:#8A98A6; --t-intake:#5B9BE0; --t-hazard:#E8BC2C; --t-red:#E2625B;
   --t-bench:#8D84E6; --t-green:#4CB57B; --t-cpo:#C98B45; --t-new:#3BB1BB; --t-muted:#6B7886; --t-event:#E07AB4;
 }
 *,*::before,*::after{box-sizing:border-box}
@@ -36,7 +36,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 h1,h2,h3{font-family:var(--display);margin:0;line-height:1.15}
 
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:14px 16px 10px;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:baseline;justify-content:space-between;gap:12px;max-width:1200px;margin:0 auto}
+.brand{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;max-width:1200px;margin:0 auto}
+.brand h1{white-space:nowrap;margin-right:auto}
 .brand h1{font-size:1.65rem;font-weight:700;letter-spacing:-.01em}
 .brand .who{font-size:.85rem;color:var(--ink-2)}
 .scan{max-width:1200px;margin:10px auto 0;display:flex;gap:8px}
@@ -48,8 +49,12 @@ h1,h2,h3{font-family:var(--display);margin:0;line-height:1.15}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .tabs{max-width:1200px;margin:10px auto 0;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
-@media (max-width:480px){.tabs button{padding:8px 8px;white-space:nowrap;flex:0 0 auto}}
-.tabs button{background:none;border:0;padding:8px 12px;border-radius:8px;font-family:var(--display);font-weight:600;font-size:1rem;color:var(--ink-2);cursor:pointer}
+@media (max-width:480px){.tabs button{padding:6px 2px;font-size:.82rem}.brand .who{display:none}}
+.tabs button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;position:relative;background:none;border:0;padding:8px 12px;border-radius:8px;font-family:var(--display);font-weight:600;font-size:1rem;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+.tabs button .badge{position:absolute;top:2px;right:calc(50% - 22px)}
+.ico{width:20px;height:20px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.btn .ico{width:18px;height:18px;vertical-align:-4px;margin-right:6px}
+.btn.repair{background:var(--t-bench);color:var(--repair-ink)}
 .tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:inset 0 -3px 0 var(--accent)}
 .banner{max-width:1200px;margin:10px auto 0;font-size:.9rem;color:var(--ink-2);background:var(--surface-2);padding:8px 12px;border-radius:8px}
 main{max-width:1200px;margin:0 auto;padding:16px}
@@ -134,7 +139,8 @@ details.orig{font-size:.85rem;color:var(--ink-2);margin-top:4px}details.orig sum
 .mwhere{flex-basis:100%;padding-left:18px}
 .checks{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px}
 @media (max-width:480px){.checks{grid-template-columns:1fr}}
-.nudge.timer{background:color-mix(in srgb,var(--t-bench) 14%,var(--surface))}
+.nudge.timer{background:color-mix(in srgb,var(--t-bench) 14%,var(--surface));border-left:5px solid var(--t-bench)}
+.nudge.timer .clock{display:block;font-family:var(--display);font-weight:700;font-size:1.6rem;color:var(--ink)}
 .rsec{margin-bottom:22px}.rsec h2{margin-bottom:4px}.rsec>.meta{margin-bottom:8px}
 .tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px}
 .rtable{width:100%;border-collapse:collapse;font-size:.9rem}
@@ -156,7 +162,11 @@ details.bytech{margin-top:8px}details.bytech summary{cursor:pointer;color:var(--
 .shotbar{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:8px;background:var(--surface-2)}
 .shotbar .meta{margin-right:auto}
 .zonebar{justify-content:flex-start;gap:10px}
-.zone-h{font-size:1.2rem;margin:18px 0 10px;display:flex;align-items:center;gap:8px}
+.zone-h{font-size:1.2rem;margin:18px 0 10px;display:flex;align-items:center;gap:8px;padding-left:10px;border-left:4px solid var(--zc,var(--ink-2))}
+.zone-h.z-service{--zc:var(--accent)}.zone-h.z-warehouse{--zc:var(--zone-wh)}.zone-h .ico{color:var(--zc)}
+.zonebar .seg button[data-zone="warehouse"][aria-pressed="true"]{background:var(--zone-wh);border-color:var(--zone-wh);color:var(--zone-ink)}
+.doorbar.wh .btn.primary{background:var(--zone-wh);color:var(--zone-ink)}
+.zonebar .seg button .ico{width:16px;height:16px;vertical-align:-3px;margin-right:5px}
 .zone-h:first-of-type{margin-top:4px}
 .zone-lbl{font-size:.8rem;font-weight:600;color:var(--ink-2);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
 details.otherzones{margin-top:18px}details.otherzones>summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}
@@ -274,7 +284,7 @@ input[type=file]{width:100%;font-size:.9rem}
     <button role="tab" aria-selected="true" data-tab="floor">Floor</button>
     <button role="tab" aria-selected="false" data-tab="devices">Devices</button>
     <button role="tab" aria-selected="false" data-tab="holders">Custody</button>
-    <button role="tab" aria-selected="false" data-tab="activity">Transfer log</button>
+    <button role="tab" aria-selected="false" data-tab="activity" aria-label="Transfer log">Log</button>
     <button role="tab" aria-selected="false" data-tab="reports">Reports</button>
   </nav>
   <div class="banner" id="banner" hidden></div>
@@ -303,6 +313,20 @@ const LOCS = [
 const OLD_LOCS = [{id:"bench", name:"In repair (old location)", tone:"--t-bench"},{id:"contam", name:"Contamination closet (retired)", tone:"--t-hazard"}];
 const LOC = Object.fromEntries([...LOCS,...OLD_LOCS].map(l=>[l.id,l]));
 // Areas of the building. Each person picks the one they work in, and the app leads with it.
+const ICONS={
+  floor:'<path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-7h6v7"/>',
+  devices:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  custody:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/>',
+  log:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
+  reports:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  move:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+  wrench:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  clipboard:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  box:'<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>',
+};
+const icon=n=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||""}</svg>`;
 const ZONES=[
   {id:"warehouse", name:"Warehouse", locs:["checkin","ready","marketing","cpo","newsale"]},
   {id:"service",   name:"Service",   locs:["intake","defective","partedout"]},
@@ -1035,7 +1059,7 @@ function render(){
   $(".tabs").hidden=!inCap; $("#scanForm").hidden=!inCap;
   if(!inCap){ $("#main").innerHTML = state.area ? soonView(state.area) : chooserView(); return; }
   document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.tab===state.tab)));
-  { const n=state.mode==="loading"?0:reviewItems().length, rb=document.querySelector('.tabs [data-tab="reports"]'); if(rb) rb.innerHTML=`Reports${n?`<span class="badge" aria-label="${n} need review">${n}</span>`:""}`; }
+  { const n=state.mode==="loading"?0:reviewItems().length, rb=document.querySelector('.tabs [data-tab="reports"]'); if(rb) rb.innerHTML=`${icon("reports")}Reports${n?`<span class="badge" aria-label="${n} need review">${n}</span>`:""}`; }
   const m=$("#main");
   if(state.mode==="loading"){ m.innerHTML=`<p class="empty">Loading the floor…</p>`; return; }
   if(state.tab==="floor") m.innerHTML=floorView();
@@ -1063,15 +1087,18 @@ function floorView(){
       ${here.length>cap ? `<p class="more">${here.length-cap} more in the Devices tab</p>` : ""}
     </section>`;};
   const first=FLOOR_FIRST[myZone]||FLOOR_FIRST.service, cnt=ids=>all.filter(d=>ids.includes(d.location)).length;
-  const doors=state.canWrite?`<div class="doorbar">${myZone==="warehouse"
+  const doors=state.canWrite?`<div class="doorbar${myZone==="warehouse"?" wh":""}">${myZone==="warehouse"
       ?`<button class="btn primary" data-act="shipment">Check in a shipment</button><button class="btn" data-act="bulk">Bulk check-in</button><button class="btn ghost" data-act="checkin">Scan a unit</button>`
       :`<button class="btn primary" data-act="checkin">Scan a unit</button><button class="btn" data-act="bulkmove">Bulk move</button><button class="btn ghost" data-act="shipment">Check in a shipment</button>`}</div>`:"";
-  const picker=`<div class="toolbar zonebar"><span class="meta">I work in</span><div class="seg" data-seg="myzone">${[["service","Service"],["warehouse","Warehouse"]].map(([v,t])=>`<button type="button" data-zone="${v}" aria-pressed="${myZone===v}">${t}</button>`).join("")}</div></div>`;
-  const block=(title,ids)=>ids.length?`<h2 class="zone-h">${esc(title)} <span class="count">${cnt(ids)}</span></h2><div class="floor">${ids.map(id=>section(LOC[id])).join("")}</div>`:"";
+  const picker=`<div class="toolbar zonebar"><span class="meta">I work in</span><div class="seg" data-seg="myzone">${[["service","Service"],["warehouse","Warehouse"]].map(([v,t])=>`<button type="button" data-zone="${v}" aria-pressed="${myZone===v}">${icon(v==="service"?"wrench":"box")}${t}</button>`).join("")}</div></div>`;
+  const zc=t=>t==="Service"?" z-service":t==="Warehouse"?" z-warehouse":"", zi=t=>t==="Service"?icon("wrench"):t==="Warehouse"?icon("box"):"";
+  const block=(title,ids)=>ids.length?`<h2 class="zone-h${zc(title)}">${zi(title)}${esc(title)} <span class="count">${cnt(ids)}</span></h2><div class="floor">${ids.map(id=>section(LOC[id])).join("")}</div>`:"";
   const rest=zonesInOrder().map(z=>({name:z.name, ids:z.locs.filter(id=>!first.includes(id))})).filter(z=>z.ids.length);
   const restN=rest.reduce((n,z)=>n+cnt(z.ids),0);
   return picker+doors+block(myZone==="warehouse"?"Warehouse":"Service",first)+`<details class="otherzones"><summary>Everything else (${restN} device${restN===1?"":"s"})</summary>${rest.map(z=>block(z.name,z.ids)).join("")}</details>`;
 }
+// Tab icons, drawn once at start (Reports is redrawn with its count badge)
+document.querySelectorAll(".tabs button").forEach(b=>{ const k={floor:"floor",devices:"devices",holders:"custody",activity:"log"}[b.dataset.tab]; if(k) b.insertAdjacentHTML("afterbegin",icon(k)); });
 function emptyAll(){
   return `<div class="list"><div class="empty"><h2>No devices on the floor yet</h2><p>Check in the first device to start its trail. Every transfer after that becomes a single tap.</p>${state.canWrite?`<button class="btn primary" data-act="checkin">Scan a unit</button><button class="btn" data-act="shipment">Check in a shipment</button>`:""}</div></div>`;
 }
@@ -1347,17 +1374,17 @@ function openDevice(id, keepState){
     <div class="sheet-body">
       ${editOpen?editForm(d):""}
       ${shelved?`<div class="nudge shelf"><span>${d.voided?`Voided as a mistaken entry ${esc(stamp(d.voided.at))} by ${esc(nameOf(d.voided.by))}. Reason: ${esc(d.voided.reason)}`:`Archived ${esc(stamp(d.archived.at))} by ${esc(nameOf(d.archived.by))}${d.archived.note?`. ${esc(d.archived.note)}`:""}`}. Its trail is kept.</span>${state.canWrite?`<button class="btn" data-act="${d.voided?"unvoid":"unarchive"}">${d.voided?"Undo void":"Restore"}</button>`:""}</div>`:""}
-      ${!shelved&&isOut(d)?`<div class="nudge soft"><span>Last seen ${esc(whereOut(d))}, ${esc(ago(lastSeen(d)))} ago. When it comes back, tap Move and pick where it is now.</span></div>`:""}
+      ${!shelved&&isOut(d)?`<div class="nudge soft"><span>Last seen ${esc(whereOut(d))}, ${esc(ago(lastSeen(d)))} ago. If it moves, tap Move and pick where it is now.</span></div>`:""}
       ${d.location==="event"&&!d.holder&&canAct?`<div class="nudge soft"><span>No event is recorded for this unit. If it's actually in the warehouse, move it to Marketing and set its unit type to Event.</span><button class="btn" data-dest="marketing">Move to Marketing</button></div>`:""}
       ${sanWait&&!shelved?`<div class="nudge"><span><b>Needs sanitizing.</b> Back from the field ${esc(stamp(sanWait.at))}. It can't move on from Check-in until it's recorded as sanitized.</span>${state.canWrite&&!sanOpen?`<button class="btn primary" data-act="sanopen">Record sanitized</button>`:""}</div>`:""}
       ${sanOpen&&canAct?`<div class="panel"><h3>Record sanitized</h3><label for="snDate">Date sanitized</label><input type="date" id="snDate" value="${today()}" max="${today()}"><label for="snNote">Note (optional)</label><input type="text" id="snNote" placeholder="Anything worth noting">
         <div class="actions"><button class="btn ghost" data-act="sanclose">Cancel</button><button class="btn primary" data-act="savesan">Save</button></div></div>`:""}
       ${fixIdx===null?timerBox(d):""}
       ${canAct?`<div class="actbar">
-        <button class="btn${showMove?" primary":""}" data-act="togglemove">Move</button>
-        ${d.repairStart||sanWait?"":`<button class="btn" data-act="starttimer">Start repair</button>`}
-        <button class="btn${photoOpen?" primary":""}" data-act="togglephotos">Add photos</button>
-        <button class="btn${dnrOpen?" primary":""}" data-act="dnr">Add D&R</button></div>`:""}
+        <button class="btn${showMove?" primary":""}" data-act="togglemove">${icon("move")}Move</button>
+        ${d.repairStart||sanWait?"":`<button class="btn repair" data-act="starttimer">${icon("wrench")}Start repair</button>`}
+        <button class="btn${photoOpen?" primary":""}" data-act="togglephotos">${icon("camera")}Add photos</button>
+        <button class="btn${dnrOpen?" primary":""}" data-act="dnr">${icon("clipboard")}Add D&R</button></div>`:""}
       ${showMove?`<div class="panel"><h3>Move to</h3>
         ${(()=>{ const okHere=id=>id!==d.location||!!HOLDER[id];
           const sug=nextStops(d.location).filter(okHere), showAll=moreDest||(pickDest&&!sug.includes(pickDest))||!sug.length;
@@ -1490,8 +1517,8 @@ async function cancelRepair(){
 function timerBox(d){
   if(!d.repairStart) return "";
   const st=d.repairStart;
-  return `<div class="nudge timer"><span>Repair started ${esc(stamp(st.at))} by ${esc(nameOf(st.by))} · ${esc(fmtDur(Date.now()-new Date(st.at)))} so far. Saving the D&R stops the clock.</span>
-    ${state.canWrite?`${dnrOpen?"":`<button class="btn" data-act="dnr">Finish and save D&R</button>`}<button class="linkbtn" data-act="canceltimer">Cancel timer</button>`:""}</div>`;
+  return `<div class="nudge timer"><span><span class="clock">${icon("clock")} ${esc(fmtDur(Date.now()-new Date(st.at)))}</span>Repair in progress. Started ${esc(stamp(st.at))} by ${esc(nameOf(st.by))}. Saving the D&R stops the clock.</span>
+    ${state.canWrite?`${dnrOpen?"":`<button class="btn repair" data-act="dnr">${icon("clipboard")}Finish and save D&R</button>`}<button class="linkbtn" data-act="canceltimer">Cancel timer</button>`:""}</div>`;
 }
 // Photos waiting to be saved with the D&R: camera shots and library picks both land here
 let pendingPhotos=[], pendingForm=[], shotStream=null, shotKind="photos";
