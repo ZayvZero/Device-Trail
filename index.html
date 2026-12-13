@@ -1423,7 +1423,7 @@ function evItem(e){
   const rows=[["Sanitized",e.sanitized],["Failure type",e.failType],["What was wrong",[e.problem,e.errorCode&&(/^[A-Za-z]{0,2}-?\d{1,4}$/.test(e.errorCode.trim())?`error ${e.errorCode}`:e.errorCode)].filter(Boolean).join(", ")],["What was done",(e.actions||[]).join(", ")],["Hands-on time",e.minutes?fmtMin(e.minutes):""],e.partsUsed?["Parts replaced",partsText(e)]:["Failed part",e.failedPart],["Condition",e.condition],["Reported issue",e.issue],["Diagnosis",e.diagnosis],["Repair",e.repair],["Parts",e.parts],["Notes",e.notes]].filter(r=>r[1]);
   const att=e.file?.path?`<button type="button" class="att btn ghost sm" data-sbfile="${esc(e.file.path)}"${e.file.type.startsWith("image/")?" data-img":""}>${e.file.type.startsWith("image/")?"View attached photo":`Open D&R form (${fileKind(e.file.type)})`}</button>`:e.file?(e.file.type.startsWith("image/")?`<a class="att" href="${esc(fileUrl(e.file))}" target="_blank" rel="noopener"><img src="${esc(fileUrl(e.file))}" alt="Attached D&R form"></a>`:`<a class="att btn ghost sm" href="${esc(fileUrl(e.file))}" target="_blank" rel="noopener" download="${esc(e.file.name||"D&R form")}">Open D&R form (${fileKind(e.file.type)})</a>`):"";
   return `<li style="--tone:var(--accent)"><div class="what">D&R entry</div><div class="meta">${esc(stamp(e.at))} · ${esc(byText(e))}${fixBtn(e)}</div>
-    <div class="dnr">${rows.length?`<dl>${rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join("")}</dl>`:""}${att}${e.formPages?.length?`<div class="files">${e.formPages.map((p,i)=>fileLink(p,`D&R page ${i+1}`)).join("")}</div>`:""}${e.photos?.length?`<div class="files">${e.photos.map((p,i)=>fileLink(p,photoName(p,i))).join("")}</div>`:""}${origBlock(e)}</div></li>`;
+    <div class="dnr">${rows.length?`<dl>${rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join("")}</dl>`:""}${att}${e.formPages?.length?`<div class="files">${e.formPages.map((p,i)=>fileLink(p,`D&R page ${i+1}`)).join("")}</div>`:""}${e.formLink&&/^https:\/\//i.test(e.formLink)?`<div class="files"><a class="btn ghost sm" href="${esc(e.formLink)}" target="_blank" rel="noopener">Open D&R form in SharePoint</a></div>`:""}${e.photos?.length?`<div class="files">${e.photos.map((p,i)=>fileLink(p,photoName(p,i))).join("")}</div>`:""}${origBlock(e)}</div></li>`;
 }
 function editForm(d){
   return `<div id="editForm" class="editbox"><h3>Edit details</h3>
@@ -1467,7 +1467,7 @@ const REPAIR_LISTS={
     actions:["Drain and refill coolant","Clean reservoir and flow path","Replace board","Replace panel","Replace display","Replace pump","Replace flow switch","Replace temp sensor","Calibrate handpiece","Replace fans","Adjust voltage","Software upgrade","Replace applicator harness","Other"]},
 };
 REPAIR_LISTS["Alpha Pro"]=REPAIR_LISTS.Alpha;
-const GENERIC_REPAIR={problems:["Not powering on","Error code","Handpiece issue","Display issue","Cooling or flow issue","Cosmetic damage","Other"],
+const GENERIC_REPAIR={problems:["Not powering on","Error code","Handpiece issue","Display issue","Laser or energy output issue","Cooling or flow issue","Cosmetic damage","Other"],
   actions:["Replace part","Adjust or calibrate","Clean or maintain","Software update","Swap handpiece","Other"]};
 function repairList(model){ const k=Object.keys(REPAIR_LISTS).find(m=>m.toLowerCase()===String(model||"").trim().toLowerCase()); return REPAIR_LISTS[k]||GENERIC_REPAIR; }
 function fmtDur(ms){ if(ms==null||isNaN(ms)) return "–"; const m=Math.max(0,Math.round(ms/60000)); if(m<60) return m+" min";
@@ -1537,26 +1537,26 @@ function shutter(){
 function dnrForm(pre=null){
   const parts=[...new Set(sortedDevices().flatMap(d=>(d.events||[]).filter(e=>e.t==="dnr").flatMap(e=>e.partsUsed?e.partsUsed.map(p=>p.part):e.failedPart?[e.failedPart]:[])))].sort();
   return `<div id="dnrForm">
-    ${pre?`<p class="meta"><b>Fixing your D&R entry from ${esc(stamp(pre.at))}.</b> The original stays in the trail.</p>`:`<p class="meta">Quick shorthand here so failures can be counted later. Attach the full D&R form for the detail.</p>`}
+    ${pre?`<p class="meta"><b>Fixing your D&R entry from ${esc(stamp(pre.at))}.</b> The original stays in the trail.</p>`:`<p class="meta">Pick what was wrong so repairs can be counted, then attach the D&R form for the detail.</p>`}
     ${(()=>{ const L=repairList(state.devices.get(state.openId)?.model); return `
     <label for="dProblem">What was wrong</label><select id="dProblem"><option value="">Choose one</option>${L.problems.map(x=>`<option${pre?.problem===x?" selected":""}>${esc(x)}</option>`).join("")}</select>
     <label for="dErr">Error code or description</label><input type="text" id="dErr" placeholder="e.g. Error 31, or won't hold temperature" value="${esc(pre?.errorCode||"")}">
-    <details class="dsec checkwrap"${pre?.actions?.length?" open":""}><summary>Repair checklist <span class="meta" id="chkCount">${pre?.actions?.length?`(${pre.actions.length} checked)`:"(tap to open)"}</span></summary>
-      <div class="checks">${L.actions.map(a=>`<label class="chk"><input type="checkbox" class="dAct" value="${esc(a)}"${pre?.actions?.includes(a)?" checked":""}> ${esc(a)}</label>`).join("")}</div></details>`; })()}
-    <label>Parts replaced</label>
-    <div id="dParts">${pre?.partsUsed?.length?pre.partsUsed.map(partRow).join(""):pre?.failedPart?partRow({part:pre.failedPart}):partRow()}</div><datalist id="partlist">${parts.map(p=>`<option value="${esc(p)}">`).join("")}</datalist>
-    <button type="button" class="btn ghost sm" data-act="addpart" style="margin-top:8px">+ Another part</button>
-    <label for="dNotes">Additional notes (optional)</label><input type="text" id="dNotes" placeholder="Anything the lists above don't cover" value="${esc([pre?.repair,pre?.notes].filter(Boolean).join(". "))}">
-    <label>${pre?"Add more photos":"Photos: condition, symptoms, proof of work"}</label>
-    <div class="files"><button type="button" class="btn" data-act="shots" data-kind="photos">Take photos</button><button type="button" class="btn ghost" data-act="phlib">From library</button></div>
-    <input type="file" id="phCam" accept="image/*" capture="environment" hidden><input type="file" id="phLib" accept="image/*" multiple hidden>
-    <div id="phSlot"></div><div class="phlist" id="phList">${phThumbs("photos")}</div>
+`; })()}
     <label>${pre?.file||pre?.formPages?.length?"Replace D&R form (optional)":"D&R form"}</label>
-    <p class="meta">Snap each page of the paper form, or attach the file.</p>
+    <p class="meta">Scan each page of the paper form, attach the file, or paste its SharePoint link.</p>
     <div class="files"><button type="button" class="btn" data-act="shots" data-kind="form">Scan pages</button><button type="button" class="btn ghost" data-act="fmfile">Attach file</button></div>
     <input type="file" id="dFile" accept="${FILE_ACCEPT}" hidden>
     <div id="fmSlot"></div><div class="phlist" id="fmList">${phThumbs("form")}</div>
+    <label for="dLink">SharePoint link (optional)</label><input type="url" id="dLink" placeholder="https://" autocomplete="off" value="${esc(pre?.formLink||"")}">
     <p class="meta" id="dFileMsg">Attach a photo, PDF, Word, or Excel file.</p>
+    <details class="dsec"${pre?.partsUsed?.length||pre?.failedPart?" open":""}><summary>Parts replaced <span class="meta">(tap to open if a part was swapped)</span></summary>
+    <div id="dParts">${pre?.partsUsed?.length?pre.partsUsed.map(partRow).join(""):pre?.failedPart?partRow({part:pre.failedPart}):partRow()}</div><datalist id="partlist">${parts.map(p=>`<option value="${esc(p)}">`).join("")}</datalist>
+    <button type="button" class="btn ghost sm" data-act="addpart" style="margin-top:8px">+ Another part</button></details>
+    <label>${pre?"Add more photos":"Photos (optional): condition, symptoms, proof of work"}</label>
+    <div class="files"><button type="button" class="btn" data-act="shots" data-kind="photos">Take photos</button><button type="button" class="btn ghost" data-act="phlib">From library</button></div>
+    <input type="file" id="phCam" accept="image/*" capture="environment" hidden><input type="file" id="phLib" accept="image/*" multiple hidden>
+    <div id="phSlot"></div><div class="phlist" id="phList">${phThumbs("photos")}</div>
+    <label for="dNotes">Additional notes (optional)</label><input type="text" id="dNotes" placeholder="Anything the fields above don't cover" value="${esc([pre?.repair,pre?.notes].filter(Boolean).join(". "))}">
     <div class="shotcam" id="shotCam" hidden><video id="shotVid" playsinline muted autoplay></video>
       <div class="shotbar"><span class="meta" id="shotCount"></span><button type="button" class="btn primary" data-act="shutter">Snap</button><button type="button" class="btn ghost" data-act="shotsdone">Done</button></div></div>
     <div class="actions"><button class="btn ghost" data-act="canceldnr">Cancel</button><button class="btn primary" data-act="savednr">${pre?"Save fix":"Save D&R entry"}</button></div></div>`;
@@ -2103,7 +2103,9 @@ async function saveDnr(){
     notes:$("#dNotes").value.trim()};
   if(partsUsed.length) entry.partsUsed=partsUsed;
   entry.problem=$("#dProblem")?.value||""; entry.errorCode=$("#dErr")?.value.trim()||"";
-  const acts=[...document.querySelectorAll(".dAct:checked")].map(c=>c.value); if(acts.length) entry.actions=acts;
+  const link=$("#dLink")?.value.trim()||"";
+  if(link && !/^https:\/\//i.test(link)){ $("#dFileMsg").textContent="Paste the full SharePoint link, starting with https://"; $("#dLink").focus(); return; }
+  if(link) entry.formLink=link;
   const editing=fixIdx; const d0=state.devices.get(id); const pre=editing!==null?d0?.events?.[editing]:null;
   if(pre && !canFix(pre)){ toast("The 15-minute window has closed. Add a new D&R entry instead."); return; }
   const f=$("#dFile")?.files?.[0], photos=[...pendingPhotos], pages=[...pendingForm];
@@ -2121,7 +2123,7 @@ async function saveDnr(){
     const before={sanitized:pre.sanitized||"",failType:pre.failType||"",problem:pre.problem||"",errorCode:pre.errorCode||"",actions:(pre.actions||[]).join(", "),failedPart:pre.failedPart||"",repair:pre.repair||"",notes:pre.notes||""};
     const ok=await writeDevice(id,x=>{ const cur=x.events[editing]; if(!cur||cur.at!==pre.at) throw new Error("moved");
       const upd={...cur,problem:entry.problem,errorCode:entry.errorCode,failedPart:entry.failedPart,notes:entry.notes}; delete upd.repair;
-      if(entry.actions) upd.actions=entry.actions; else delete upd.actions;
+      if(entry.formLink) upd.formLink=entry.formLink; else delete upd.formLink;
       if(entry.partsUsed) upd.partsUsed=entry.partsUsed; else delete upd.partsUsed;
       if(entry.photos) upd.photos=[...(cur.photos||[]),...entry.photos];
       if(entry.file) upd.file=entry.file;
