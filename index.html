@@ -1997,7 +1997,13 @@ function photoPanel(){
       <div class="shotbar"><span class="meta" id="shotCount"></span><button type="button" class="btn primary" data-act="shutter">Snap</button><button type="button" class="btn ghost" data-act="shotsdone">Done</button></div></div>
     <div class="actions"><button class="btn ghost" data-act="togglephotos">Cancel</button><button class="btn primary" data-act="savephotos">Save photos</button></div>`;
 }
+// One save at a time: a second tap while photos upload would save them all again
+let photoSaving=false, docSaving=false;
 async function savePhotos(){
+  if(photoSaving) return; photoSaving=true;
+  try{ await savePhotosNow(); } finally{ photoSaving=false; }
+}
+async function savePhotosNow(){
   const id=state.openId, list=[...pendingPhotos], msg=$("#pMsg"); if(!list.length){ msg.textContent="Take or pick at least one photo."; return; }
   const note=$("#pNote").value.trim(), files=[];
   for(let i=0;i<list.length;i++){ msg.textContent=`Uploading photo ${i+1} of ${list.length}…`; try{ const f=await storeFile(list[i]); if(list[i]._title) f.title=list[i]._title.trim(); files.push(f); }catch(e){ msg.textContent=e?.msg||"Couldn't upload a photo."; return; } }
@@ -2005,6 +2011,10 @@ async function savePhotos(){
   if(ok){ photoOpen=false; clearPending(); toast(`${files.length} photo${files.length>1?"s":""} saved`); openDevice(id,true); }
 }
 async function saveDoc(){
+  if(docSaving) return; docSaving=true;
+  try{ await saveDocNow(); } finally{ docSaving=false; }
+}
+async function saveDocNow(){
   const id=state.openId, f=$("#docFile")?.files?.[0], msg=$("#docMsg");
   if(!f){ msg.textContent="Choose a file first."; return; }
   const docType=$("#docType").value, note=$("#docNote").value.trim();
