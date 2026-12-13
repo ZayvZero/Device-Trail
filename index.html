@@ -1169,7 +1169,7 @@ function reportsView(){
 function exportMfrFaults(){
   const R=state.rep, days=R.range==="all"?null:+R.range, since=days?new Date(Date.now()-days*864e5).toISOString():"";
   const q=csvCell;
-  const lines=[["Date","Device serial","Model","Manufacturer","Manufactured","Part","Part serial","What was wrong","Error code","What was done","Repair notes","Logged by"].join(",")];
+  const lines=[["Date","Device serial","Model","Manufacturer","Manufactured","Part","Part serial","What was wrong","Error code or description","What was done","Repair notes","Logged by"].join(",")];
   sortedDevices().filter(d=>!d.voided).forEach(d=>(d.events||[]).forEach(e=>{ if(e.t!=="dnr"||(since&&e.at<since)) return;
     (e.partsUsed||[]).filter(p=>p.mfrFault).forEach(p=>lines.push([e.at.slice(0,10),d.serial,d.model||"",d.mfr||"",d.mfg||"",p.part,p.serial||"",e.problem||e.failType||"",e.errorCode||"",(e.actions||[]).join("; "),e.repair||"",realName(e.by)].map(q).join(","))); }));
   downloadCsv(`manufacturer-fault-parts-${new Date().toISOString().slice(0,10)}.csv`, lines.join("\n"));
@@ -1420,7 +1420,7 @@ function evItem(e){
   if(e.t==="flagdone") return `<li style="--tone:var(--ink-2)"><div class="what">Flag resolved</div><div class="meta">${esc(stamp(e.at))} · ${esc(byText(e))}</div>${e.note?`<div class="note">${esc(e.note)}</div>`:""}</li>`;
   if(e.t==="timer") return `<li style="--tone:var(--t-bench)"><div class="what">${e.act==="start"?"Repair timer started":"Repair timer canceled"}</div><div class="meta">${esc(stamp(e.at))} · ${esc(byText(e))}</div></li>`;
   if(e.t==="doc") return `<li style="--tone:var(--t-new)"><div class="what">${esc(e.docType)} added</div><div class="meta">${esc(stamp(e.at))} · ${esc(byText(e))}</div>${e.note?`<div class="note">${esc(e.note)}</div>`:""}${origBlock(e)}${e.file?`<div class="files">${fileLink(e.file,"Open")}</div>`:""}</li>`;
-  const rows=[["Sanitized",e.sanitized],["Failure type",e.failType],["What was wrong",[e.problem,e.errorCode&&`error ${e.errorCode}`].filter(Boolean).join(", ")],["What was done",(e.actions||[]).join(", ")],["Hands-on time",e.minutes?fmtMin(e.minutes):""],e.partsUsed?["Parts replaced",partsText(e)]:["Failed part",e.failedPart],["Condition",e.condition],["Reported issue",e.issue],["Diagnosis",e.diagnosis],["Repair",e.repair],["Parts",e.parts],["Notes",e.notes]].filter(r=>r[1]);
+  const rows=[["Sanitized",e.sanitized],["Failure type",e.failType],["What was wrong",[e.problem,e.errorCode&&(/^[A-Za-z]{0,2}-?\d{1,4}$/.test(e.errorCode.trim())?`error ${e.errorCode}`:e.errorCode)].filter(Boolean).join(", ")],["What was done",(e.actions||[]).join(", ")],["Hands-on time",e.minutes?fmtMin(e.minutes):""],e.partsUsed?["Parts replaced",partsText(e)]:["Failed part",e.failedPart],["Condition",e.condition],["Reported issue",e.issue],["Diagnosis",e.diagnosis],["Repair",e.repair],["Parts",e.parts],["Notes",e.notes]].filter(r=>r[1]);
   const att=e.file?.path?`<button type="button" class="att btn ghost sm" data-sbfile="${esc(e.file.path)}"${e.file.type.startsWith("image/")?" data-img":""}>${e.file.type.startsWith("image/")?"View attached photo":`Open D&R form (${fileKind(e.file.type)})`}</button>`:e.file?(e.file.type.startsWith("image/")?`<a class="att" href="${esc(fileUrl(e.file))}" target="_blank" rel="noopener"><img src="${esc(fileUrl(e.file))}" alt="Attached D&R form"></a>`:`<a class="att btn ghost sm" href="${esc(fileUrl(e.file))}" target="_blank" rel="noopener" download="${esc(e.file.name||"D&R form")}">Open D&R form (${fileKind(e.file.type)})</a>`):"";
   return `<li style="--tone:var(--accent)"><div class="what">D&R entry</div><div class="meta">${esc(stamp(e.at))} · ${esc(byText(e))}${fixBtn(e)}</div>
     <div class="dnr">${rows.length?`<dl>${rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join("")}</dl>`:""}${att}${e.formPages?.length?`<div class="files">${e.formPages.map((p,i)=>fileLink(p,`D&R page ${i+1}`)).join("")}</div>`:""}${e.photos?.length?`<div class="files">${e.photos.map((p,i)=>fileLink(p,photoName(p,i))).join("")}</div>`:""}${origBlock(e)}</div></li>`;
@@ -1540,13 +1540,13 @@ function dnrForm(pre=null){
     ${pre?`<p class="meta"><b>Fixing your D&R entry from ${esc(stamp(pre.at))}.</b> The original stays in the trail.</p>`:`<p class="meta">Quick shorthand here so failures can be counted later. Attach the full D&R form for the detail.</p>`}
     ${(()=>{ const L=repairList(state.devices.get(state.openId)?.model); return `
     <label for="dProblem">What was wrong</label><select id="dProblem"><option value="">Choose one</option>${L.problems.map(x=>`<option${pre?.problem===x?" selected":""}>${esc(x)}</option>`).join("")}</select>
-    <label for="dErr">Error code (optional)</label><input type="text" id="dErr" placeholder="e.g. 31" value="${esc(pre?.errorCode||"")}">
+    <label for="dErr">Error code or description</label><input type="text" id="dErr" placeholder="e.g. Error 31, or won't hold temperature" value="${esc(pre?.errorCode||"")}">
     <details class="dsec checkwrap"${pre?.actions?.length?" open":""}><summary>Repair checklist <span class="meta" id="chkCount">${pre?.actions?.length?`(${pre.actions.length} checked)`:"(tap to open)"}</span></summary>
       <div class="checks">${L.actions.map(a=>`<label class="chk"><input type="checkbox" class="dAct" value="${esc(a)}"${pre?.actions?.includes(a)?" checked":""}> ${esc(a)}</label>`).join("")}</div></details>`; })()}
     <label>Parts replaced</label>
     <div id="dParts">${pre?.partsUsed?.length?pre.partsUsed.map(partRow).join(""):pre?.failedPart?partRow({part:pre.failedPart}):partRow()}</div><datalist id="partlist">${parts.map(p=>`<option value="${esc(p)}">`).join("")}</datalist>
     <button type="button" class="btn ghost sm" data-act="addpart" style="margin-top:8px">+ Another part</button>
-    <label for="dNotes">Notes (optional)</label><input type="text" id="dNotes" placeholder="Anything the lists above don't cover" value="${esc([pre?.repair,pre?.notes].filter(Boolean).join(". "))}">
+    <label for="dNotes">Additional notes (optional)</label><input type="text" id="dNotes" placeholder="Anything the lists above don't cover" value="${esc([pre?.repair,pre?.notes].filter(Boolean).join(". "))}">
     <label>${pre?"Add more photos":"Photos: condition, symptoms, proof of work"}</label>
     <div class="files"><button type="button" class="btn" data-act="shots" data-kind="photos">Take photos</button><button type="button" class="btn ghost" data-act="phlib">From library</button></div>
     <input type="file" id="phCam" accept="image/*" capture="environment" hidden><input type="file" id="phLib" accept="image/*" multiple hidden>
@@ -1978,7 +1978,7 @@ function fixBtn(e){
   if(e.t==="move"){ if(!e.from || d.location!==e.to || (d.events||[]).slice(idx+1).some(x=>x.t==="move")) return ""; return `<button class="linkbtn fixlink" data-undo="${idx}">Undo (${fixLeft(e)} min left)</button>`; }
   return `<button class="linkbtn fixlink" data-fix="${idx}">Fix (${fixLeft(e)} min left)</button>`;
 }
-const ORIG_LBL={sanitized:"Sanitized",failType:"Failure type",problem:"What was wrong",errorCode:"Error code",actions:"What was done",failedPart:"Parts",repair:"Repair",notes:"Notes",docType:"Type",note:"Note"};
+const ORIG_LBL={sanitized:"Sanitized",failType:"Failure type",problem:"What was wrong",errorCode:"Error code or description",actions:"What was done",failedPart:"Parts",repair:"Repair",notes:"Notes",docType:"Type",note:"Note"};
 function origBlock(e){
   if(!e.edits?.length) return "";
   return `<details class="orig"><summary>Edited ${e.edits.length>1?e.edits.length+" times":""} · show original</summary>${e.edits.map(x=>`<div>Before ${esc(stamp(x.at))} by ${esc(nameOf(x.by))}: ${Object.entries(x.before).filter(([k,v])=>ORIG_LBL[k]&&v).map(([k,v])=>`${ORIG_LBL[k]}: ${esc(v)}`).join("; ")||"(blank)"}</div>`).join("")}</details>`;
@@ -2137,7 +2137,7 @@ async function saveDnr(){
 }
 async function exportCsv(){
   const q=csvCell;
-  const lines=[["Serial","Model","Manufacturer","Manufactured","Unit type now","Condition now","Location now","Holder now","Source","Event","From","To","Customer or rep","When","By","Details","Failure type","Failed part","Form attached","Parts replaced","Manufacturer fault parts","Photos","What was wrong","Error code","What was done","Hands-on minutes"].join(",")];
+  const lines=[["Serial","Model","Manufacturer","Manufactured","Unit type now","Condition now","Location now","Holder now","Source","Event","From","To","Customer or rep","When","By","Details","Failure type","Failed part","Form attached","Parts replaced","Manufacturer fault parts","Photos","What was wrong","Error code or description","What was done","Hands-on minutes"].join(",")];
   state.devices.forEach(d=>(d.events||[]).forEach(e=>{
     const details = e.t==="move" ? [e.as&&"As: "+e.as, e.returned&&"Returned "+e.returned.toLowerCase()+(e.fromHolder?" from "+e.fromHolder:""), e.note].filter(Boolean).join(" | ") : e.t==="field" ? fieldText(e) : e.t==="edit" ? editText(e) : SHELF_TXT[e.t] ? (e.note||"") : e.t==="doc" ? [e.docType,e.note].filter(Boolean).join(" | ") : e.t==="photos" ? (e.note||"") : e.t==="sanitized" ? sanText(e) : e.t==="seen" ? (e.note||"") : [e.sanitized&&"Sanitized: "+e.sanitized,e.failType&&"Failure: "+e.failType,e.failedPart&&"Part: "+e.failedPart,e.condition,e.issue,e.diagnosis,e.repair,e.parts,e.notes].filter(Boolean).join(" | ");
     lines.push([d.serial,d.model,d.mfr||"",d.mfg||"",d.unitType||"",d.condition||"",LOC[d.location]?.name,d.holder||"",d.source,e.t==="move"?"Transfer":e.t==="field"?"Field change":e.t==="edit"?"Correction":e.t==="doc"?"Document":e.t==="photos"?"Photos":e.t==="sanitized"?"Sanitized":e.t==="seen"?"Seen in place":e.t==="timer"?(e.act==="start"?"Repair timer started":"Repair timer canceled"):SHELF_TXT[e.t]||"D&R",e.t==="move"?(LOC[e.from]?.name||"Check-in"):"",e.t==="move"?LOC[e.to]?.name:LOC[d.location]?.name,e.holder||"",e.at,realName(e.by),details,e.failType||"",e.failedPart||"",(e.file||e.formPages?.length)?"Yes":"",partsText(e).replace(/\n/g,"; "),(e.partsUsed||[]).filter(p=>p.mfrFault).map(p=>p.part+(p.serial?` (SN ${p.serial})`:"")).join("; "),e.photos?.length||"",e.problem||"",e.errorCode||"",(e.actions||[]).join("; "),e.minutes||""].map(q).join(","));
