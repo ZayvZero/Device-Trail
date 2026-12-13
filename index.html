@@ -1174,8 +1174,8 @@ function exportMfrFaults(){
     (e.partsUsed||[]).filter(p=>p.mfrFault).forEach(p=>lines.push([e.at.slice(0,10),d.serial,d.model||"",d.mfr||"",d.mfg||"",p.part,p.serial||"",e.problem||e.failType||"",e.errorCode||"",(e.actions||[]).join("; "),e.repair||"",realName(e.by)].map(q).join(","))); }));
   downloadCsv(`manufacturer-fault-parts-${new Date().toISOString().slice(0,10)}.csv`, lines.join("\n"));
 }
-const MKEY="device-trail-closed-models";
-let closedModels=(()=>{ try{ return new Set(JSON.parse(localStorage.getItem(MKEY)||"[]")); }catch{ return new Set(); } })();
+// Model groups start closed each time the app opens. Ones you open stay open while you use it.
+let openModels=new Set();
 function modelGroups(all){
   const groups=new Map();
   all.forEach(d=>{ const m=(d.model||"").trim()||"Unknown model"; if(!groups.has(m)) groups.set(m,[]); groups.get(m).push(d); });
@@ -1183,14 +1183,16 @@ function modelGroups(all){
   const searching=!!state.filter.trim();
   return names.map(m=>{ const ds=groups.get(m);
     const where=Object.entries(ds.reduce((o,d)=>{ const n=LOC[d.location]?.name||"Unknown"; o[n]=(o[n]||0)+1; return o; },{})).sort((a,b)=>b[1]-a[1]).map(([n,c])=>`${n} ${c}`).join(" · ");
-    return `<details class="mgroup" data-model="${esc(m)}"${searching||!closedModels.has(m)?" open":""}><summary><span class="mname">${esc(m)}</span><span class="mcount">${ds.length}</span><span class="meta mwhere">${esc(where)}</span></summary>
+    return `<details class="mgroup" data-model="${esc(m)}"${searching||openModels.has(m)?" open":""}><summary><span class="mname">${esc(m)}</span><span class="mcount">${ds.length}</span><span class="meta mwhere">${esc(where)}</span></summary>
     <div class="list">${ds.map(d=>`<button class="row" data-open="${esc(d.id)}">
       <span class="serial">${esc(d.serial)}</span><span class="chip" style="${tone(d.location)}">${esc(locLabel(d.location))}</span>
       <span class="meta">from ${esc(d.source||"unknown")}${d.unitType?` · ${esc(d.unitType)}`:""} ${tagChip(d)}</span><span class="meta">${ago(d.updatedAt)==="just now"?"just now":esc(ago(d.updatedAt))+" ago"}</span></button>`).join("")}</div></details>`; }).join("");
 }
-document.addEventListener("toggle", e=>{ const g=e.target; if(!g.matches?.("details.mgroup") || state.filter.trim()) return;
-  const m=g.dataset.model; if(g.open) closedModels.delete(m); else closedModels.add(m);
-  try{ localStorage.setItem(MKEY,JSON.stringify([...closedModels])); }catch{} }, true);
+document.addEventListener("toggle", e=>{ const g=e.target; if(!g.matches?.("details.mgroup[data-model]") || state.filter.trim()) return;
+  const m=g.dataset.model; if(g.open) openModels.add(m); else openModels.delete(m); }, true);
+// Custody sections start closed each time the app opens. Ones you open stay open while you use it.
+let openCustody=new Set();
+document.addEventListener("toggle", e=>{ const k=e.target.dataset?.cgroup; if(!k) return; if(e.target.open) openCustody.add(k); else openCustody.delete(k); }, true);
 function holdersView(){
   const groups={rep:new Map(), customer:new Map(), event:new Map()};
   const label=new Map();
@@ -1200,12 +1202,13 @@ function holdersView(){
     const n=label.get(key).name; if(!groups[k].has(n)) groups[k].set(n,[]); groups[k].get(n).push(d); });
   const refOf=(kind,n)=>kind==="customer"?(groups.customer.get(n)||[]).map(d=>d.holderRef).find(Boolean)||"":"";
   const block=(kind,title,empty)=>{ const rows=[...groups[kind].entries()].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));
-    return `<div class="toolbar"><h2>${title} (${rows.length})</h2></div><div class="list">${rows.length?rows.map(([n,ds])=>{
+    const units=rows.reduce((t,r)=>t+r[1].length,0), who={rep:["rep","reps"],customer:["customer","customers"],event:["event","events"]}[kind];
+    return `<details class="mgroup" data-cgroup="${kind}"${openCustody.has(kind)?" open":""}><summary><span class="mname">${title}</span><span class="mcount">${units}</span><span class="meta mwhere">${rows.length?`${units} unit${units===1?"":"s"} with ${rows.length} ${who[rows.length===1?0:1]}`:"None right now"}</span></summary><div class="list">${rows.length?rows.map(([n,ds])=>{
       const parts=kind==="customer"?[["At customer",ds.filter(d=>d.location==="customer").length],["Sold",ds.filter(d=>d.location==="sold").length]].filter(x=>x[1]).map(x=>`${x[1]} ${x[0].toLowerCase()}`):[];
       const types=[...new Set(ds.map(d=>d.unitType).filter(Boolean))];
       const ref=refOf(kind,n); return `<button class="row" data-holder="${esc(n)}" data-kind="${kind}" data-ref="${esc(ref)}"><span class="serial">${esc(n)}</span><span class="count">${ds.length}</span>
         <span class="meta">${[ref?`Velocity ${ref}`:"",...parts,types.join(", ")].filter(Boolean).join(" · ")}</span><span class="meta">${esc([...new Set(ds.map(d=>d.model).filter(Boolean))].join(", "))}</span></button>`;}).join("")
-      :`<div class="empty">${empty}</div>`}</div>`; };
+      :`<div class="empty">${empty}</div>`}</div></details>`; };
   return block("rep","Reps holding devices","No devices are out with reps. Transfer one to With rep and name the rep.")
     + block("customer","Customers","No devices are at customers or sold yet.")
     + block("event","Out at events","No event units are out right now. Event units in the warehouse live in Marketing until they ship.");

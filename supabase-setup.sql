@@ -422,6 +422,45 @@ begin
   end if;
 end $$;
 
--- 9. Make yourself admin. Sign in to the app once first so your name row exists,
+-- 9. Trail lock: a save can only add to a device's trail. The person who made an entry
+-- can fix or undo it within 30 minutes. SQL Editor changes are not affected.
+
+create or replace function public.lock_trail() returns trigger
+language plpgsql as $$
+declare
+  o jsonb := coalesce(old.doc->'events', '[]'::jsonb);
+  n jsonb := coalesce(new.doc->'events', '[]'::jsonb);
+  i int;
+  made timestamptz;
+begin
+  -- Only app users are checked. The SQL Editor and server functions run as other roles.
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+  if jsonb_typeof(n) is distinct from 'array' or jsonb_array_length(n) < jsonb_array_length(o) then
+    raise exception 'Device history is locked: past entries cannot be removed.';
+  end if;
+  for i in 0 .. jsonb_array_length(o) - 1 loop
+    if (o->i) is distinct from (n->i) then
+      begin
+        made := (o->i->>'at')::timestamptz;
+      exception when others then
+        made := null;
+      end;
+      if (o->i->>'by') is distinct from auth.uid()::text
+         or made is null
+         or now() - made > interval '30 minutes' then
+        raise exception 'Device history is locked: entry % can no longer be changed.', i + 1;
+      end if;
+    end if;
+  end loop;
+  return new;
+end $$;
+
+drop trigger if exists devices_trail_lock on public.devices;
+create trigger devices_trail_lock before update on public.devices
+  for each row execute function public.lock_trail();
+
+-- 10. Make yourself admin. Sign in to the app once first so your name row exists,
 -- then put your sign in email between the quotes and run this line on its own.
 -- update public.profiles set role = 'admin' where id = (select id from auth.users where email = 'PUT-YOUR-EMAIL-HERE');
