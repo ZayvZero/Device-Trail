@@ -434,6 +434,10 @@ let store = null, userCap = null, downloadsCap = null, assetsCap = null, dnrFile
 /* Shared team database (Supabase). The publishable key is safe in the page: sign-in and table rules keep records private. */
 const SB_URL="https://sssmyfmvbndiclkrmgdf.supabase.co", SB_KEY="sb_publishable_6Qpqrqfre_Ga4y_L5kpEkg_iwWDlrDW";
 let sb=null;
+// Password reset links land back here. Read the link before the Supabase client clears it from the address bar.
+const AUTH_LINK=(()=>{ const h=new URLSearchParams((location.hash||"").replace(/^#/,"")), q=new URLSearchParams(location.search||"");
+  return { recovery:h.get("type")==="recovery"||q.get("type")==="recovery", error:h.get("error_code")||q.get("error_code")||h.get("error")||q.get("error")||"" }; })();
+function clearAuthLink(){ try{ history.replaceState(null,"",location.pathname); }catch{} }
 function loadSupabase(){
   return new Promise((res,rej)=>{ if(window.supabase?.createClient) return res(window.supabase);
     const s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js";
@@ -639,8 +643,10 @@ async function boot(){
   if(!db && SB_URL){
     try{ sb=(await loadSupabase()).createClient(SB_URL,SB_KEY); }catch{ sb=null; }
     if(sb){
+      try{ sb.auth.onAuthStateChange(ev=>{ if(ev==="PASSWORD_RECOVERY") AUTH_LINK.recovery=true; }); }catch{}
       let session=null; try{ session=(await sb.auth.getSession()).data.session; }catch{}
-      if(session) return startShared(session.user);
+      if(session){ await startShared(session.user); if(AUTH_LINK.recovery){ clearAuthLink(); if(state.mode==="shared") openPassword(true); } return; }
+      if(AUTH_LINK.error){ clearAuthLink(); state.authMsg="That reset link expired or was already used. Request a new one below."; }
       // No signal and the sign-in couldn't be refreshed: open the saved copy anyway. Uploads wait for a fresh sign-in.
       const last=(()=>{ try{ return localStorage.getItem(UKEY)||""; }catch{ return ""; } })();
       if(!navigator.onLine && last && localStorage.getItem(CKEY)){ state.needsAuth=true; return startShared({id:last}); }
@@ -691,12 +697,19 @@ function authView(){
     <p class="meta">This name shows on every transfer and D&R you record.</p>
     <form id="nameForm" autocomplete="off"><label for="auName">Your name</label><input type="text" id="auName" required autocomplete="name">
     <p class="err" id="auErr" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form></div>`;
-  return `<div class="authbox"><h2>Sign in</h2>
+  if(state.mode==="forgot") return `<div class="authbox"><h2>Reset your password</h2>
+    <p class="meta">Enter the email you sign in with. We'll send a link that lets you pick a new password.</p>
+    <form id="forgotForm"><label for="fpEmail">Email</label><input type="email" id="fpEmail" required autocomplete="username" autocapitalize="off" value="${esc(state.fpEmail||"")}">
+    <p class="err" id="fpErr" hidden></p><p class="meta" id="fpOk" hidden></p>
+    <div class="actions"><button class="btn ghost" type="button" data-act="backsignin">Back to sign in</button><button class="btn primary" type="submit" id="fpGo">Send reset link</button></div></form></div>`;
+  const linkMsg=state.authMsg?`<p class="err">${esc(state.authMsg)}</p>`:"";
+  return `<div class="authbox"><h2>Sign in</h2>${linkMsg}
     <p class="meta">Device Trail records are shared with the service team. Ask your administrator for an account.</p>
     <form id="authForm"><label for="auEmail">Email</label><input type="email" id="auEmail" required autocomplete="username" autocapitalize="off">
     <label for="auPass">Password</label><input type="password" id="auPass" required autocomplete="current-password">
     <p class="err" id="auErr" hidden></p><div class="actions"><button class="btn primary" type="submit" id="auGo">Sign in</button></div></form>
-    <p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="uselocal">No signal? Use offline on this phone only</button></p></div>`;
+    <p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="forgot">Forgot password?</button></p>
+    <p class="meta" style="margin-top:6px"><button class="linkbtn" data-act="uselocal">No signal? Use offline on this phone only</button></p></div>`;
 }
 async function signIn(e){
   e.preventDefault(); const err=$("#auErr"), go=$("#auGo"); err.hidden=true; go.disabled=true; go.textContent="Signing in…";
@@ -704,6 +717,16 @@ async function signIn(e){
   go.disabled=false; go.textContent="Sign in";
   if(error){ err.textContent=/invalid/i.test(error.message)?"That email and password don't match an account.":"Couldn't sign in. Check your connection and try again."; err.hidden=false; return; }
   startShared(data.user);
+}
+async function sendReset(e){
+  e.preventDefault(); const email=$("#fpEmail").value.trim(), err=$("#fpErr"), ok=$("#fpOk"), go=$("#fpGo");
+  err.hidden=true; ok.hidden=true; if(!email) return; state.fpEmail=email;
+  go.disabled=true; go.textContent="Sending…";
+  let error=null; try{ ({error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname})); }catch(x){ error=x||new Error("network"); }
+  go.disabled=false; go.textContent="Send reset link";
+  if(error){ err.textContent=/rate|too many|429|seconds/i.test(error.message||"")?"Too many reset emails were sent recently. Wait a while and try again, or ask your administrator.":"Couldn't send the email. Check your connection and try again."; err.hidden=false; return; }
+  // Same message whether or not the email has an account, so the form can't be used to check who has one
+  ok.textContent="If that email has an account, a reset link is on its way. Check your inbox and spam folder. The link works once and expires in about an hour."; ok.hidden=false;
 }
 async function saveName(e){
   e.preventDefault(); const name=$("#auName").value.trim(); if(!name) return;
@@ -758,13 +781,13 @@ async function copyLocal(){
   if(failed){ showBannerHtml(`Copied ${n}. ${failed} didn't save, but ${failed>1?"they're":"it's"} still on this phone. Check your signal and try again.<button class="btn primary" data-act="copylocal">Try again</button><button class="btn ghost" data-act="skipcopy">Not now</button>`); copyOffered=true; return; }
   showBanner(""); toast(`Copied ${n} record${n===1?"":"s"} to the shared floor`); offerCopy();
 }
-function openPassword(){
+function openPassword(reset){
   state.openId=null; const dlg=$("#dlg");
-  dlg.innerHTML=`<div class="sheet"><div class="sheet-head"><h2>Change password</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
+  dlg.innerHTML=`<div class="sheet"><div class="sheet-head"><h2>${reset?"Set a new password":"Change password"}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
   <div class="sheet-body"><form id="pwForm" autocomplete="off">
     <label for="pwNew">New password</label><input type="password" id="pwNew" autocomplete="new-password" minlength="8" required>
     <label for="pwAgain">Type it again</label><input type="password" id="pwAgain" autocomplete="new-password" minlength="8" required>
-    <p class="meta">At least 8 characters.</p><p class="err" id="pwErr" hidden></p>
+    <p class="meta">${reset?"You're signed in from the reset link. Pick a new password so you can sign in next time. ":""}At least 8 characters.</p><p class="err" id="pwErr" hidden></p>
     <div class="actions"><button class="btn ghost" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit" id="pwGo">Save password</button></div>
   </form></div></div>`;
   if(!dlg.open) dlg.showModal(); setTimeout(()=>$("#pwNew")?.focus(),30);
@@ -950,7 +973,7 @@ function soonView(a){
     <button class="btn primary" data-area="capital">Go to Capital devices</button></div></div>`;
 }
 function render(){
-  if(state.mode==="signin"||state.mode==="name"){ $(".tabs").hidden=true; $("#scanForm").hidden=true; $("#areaBtn").hidden=true; $("#main").innerHTML=authView(); return; }
+  if(state.mode==="signin"||state.mode==="name"||state.mode==="forgot"){ $(".tabs").hidden=true; $("#scanForm").hidden=true; $("#areaBtn").hidden=true; $("#main").innerHTML=authView(); return; }
   const ab=$("#areaBtn"), inCap=state.area==="capital";
   if(ab){ ab.hidden=!state.area; ab.textContent=(AREAS.find(a=>a.id===state.area)?.name||"")+" ▾"; }
   $(".tabs").hidden=!inCap; $("#scanForm").hidden=!inCap;
@@ -2597,6 +2620,8 @@ document.addEventListener("click", e=>{
     case "bkmodel": bulkModel(t.dataset.id); break;
     case "signout": sb?.auth.signOut().finally(()=>location.reload()); break;
     case "uselocal": startLocal(); break;
+    case "forgot": state.fpEmail=$("#auEmail")?.value.trim()||state.fpEmail||""; state.authMsg=""; state.mode="forgot"; render(); setTimeout(()=>$("#fpEmail")?.focus(),30); break;
+    case "backsignin": state.mode="signin"; render(); break;
     case "pwopen": openPassword(); break;
     case "starttimer": startRepair(); break;
     case "togglemove": moveOpen=!(moveOpen||pickDest); if(!moveOpen){ pickDest=null; moreDest=false; } photoOpen=false; if(moveOpen) dnrOpen=false; openDevice(state.openId,true); break;
@@ -2633,6 +2658,7 @@ document.addEventListener("change", e=>{ const pair={mvWho:"mvRef",bmWho:"bmRef"
   const box=document.getElementById(pair); if(box && !box.value.trim()){ const r=knownRef(e.target.value); if(r) box.value=r; } });
 document.addEventListener("submit", e=>{ if(e.target.id==="ciForm") submitCheckin(e);
   if(e.target.id==="authForm") signIn(e);
+  if(e.target.id==="forgotForm") sendReset(e);
   if(e.target.id==="nameForm") saveName(e);
   if(e.target.id==="pwForm") savePassword(e);
   if(e.target.id==="bkForm"){ e.preventDefault(); const i=$("#bkInput"); const v=i.value; i.value=""; bulkLast.v=""; bulkScan(v,"typed","scanner gun or keyboard"); i.focus(); } });
