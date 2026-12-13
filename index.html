@@ -49,7 +49,7 @@ h1,h2,h3{font-family:var(--display);margin:0;line-height:1.15}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .tabs{max-width:1200px;margin:10px auto 0;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
-@media (max-width:480px){.tabs button{padding:6px 2px;font-size:.82rem}.brand .who{display:none}}
+@media (max-width:480px){.tabs button{padding:6px 2px;font-size:.82rem}.brand .who{flex-basis:100%;order:3;font-size:.8rem}}
 .tabs button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;position:relative;background:none;border:0;padding:8px 12px;border-radius:8px;font-family:var(--display);font-weight:600;font-size:1rem;color:var(--ink-2);cursor:pointer;white-space:nowrap}
 .tabs button .badge{position:absolute;top:2px;right:calc(50% - 22px)}
 .ico{width:20px;height:20px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -80,6 +80,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .row{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 14px;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;cursor:pointer}
 .row:first-child{border-top:0}
+.row .row-tags{grid-column:1 / -1}.row .row-time{text-align:right}
 .row:hover{background:var(--surface-2)}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:.82rem;font-weight:600;padding:3px 9px 3px 7px;border-radius:999px;background:color-mix(in srgb,var(--tone) 16%,transparent);color:var(--ink);white-space:nowrap}
 .chip::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--tone)}
@@ -210,7 +211,8 @@ details.checkwrap>summary{font-size:.95rem}
 .nudge.soft{background:var(--surface-2);margin:0 0 12px}
 .bklist{list-style:none;margin:0;padding:0}.bklist li{padding:8px 0;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.bklist li.dup{opacity:.75}
 .fixrow{display:flex;gap:6px;width:100%}.fixrow input{flex:1;min-width:0;padding:7px 10px}.btn.sm{padding:6px 11px;font-size:.9rem}
-.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--t-event) 16%,transparent);color:var(--ink);border:0;font-family:var(--body);vertical-align:middle}
+.tags{display:inline-flex;flex-wrap:wrap;gap:5px 6px;vertical-align:middle;margin:2px 0}
+.tag{display:inline-block;line-height:1.45;font-size:.75rem;font-weight:600;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--t-event) 16%,transparent);color:var(--ink);border:0;font-family:var(--body);vertical-align:middle}
 .tag.back{background:color-mix(in srgb,var(--t-green) 18%,transparent)}
 .tagbar{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 6px}.tagbar .tag{cursor:pointer;padding:3px 10px;font-size:.8rem}
 .nudge.loaner{background:color-mix(in srgb,var(--t-event) 14%,var(--surface));margin:0 0 12px}
@@ -402,7 +404,7 @@ function tagChip(d){
   if(needsSan(d)) t.push(`<span class="tag cond c-defective">Needs sanitizing</span>`);
   if(HOLDER[d.location] && d.holder) t.push(`<span class="tag who">${esc(d.holder)}${HOLDER[d.location]==="customer"&&d.holderRef?` · Velocity ${esc(d.holderRef)}`:""}</span>`);
   const m=lastMove(d); if(m?.returned && (d.location==="checkin"||d.location==="intake")) t.push(`<span class="tag back">Returned ${esc(m.returned.toLowerCase())}</span>`);
-  return t.join(" ");
+  return t.length?`<span class="tags">${t.join("")}</span>`:"";
 }
 function outText(x){
   const who=x.holder;
@@ -1213,7 +1215,7 @@ function modelGroups(all){
     return `<details class="mgroup" data-model="${esc(m)}"${searching||openModels.has(m)?" open":""}><summary><span class="mname">${esc(m)}</span><span class="mcount">${ds.length}</span><span class="meta mwhere">${esc(where)}</span></summary>
     <div class="list">${ds.map(d=>`<button class="row" data-open="${esc(d.id)}">
       <span class="serial">${esc(d.serial)}</span><span class="chip" style="${tone(d.location)}">${esc(locLabel(d.location))}</span>
-      <span class="meta">from ${esc(d.source||"unknown")}${d.unitType?` · ${esc(d.unitType)}`:""} ${tagChip(d)}</span><span class="meta">${ago(d.updatedAt)==="just now"?"just now":esc(ago(d.updatedAt))+" ago"}</span></button>`).join("")}</div></details>`; }).join("");
+      <span class="meta">from ${esc(d.source||"unknown")}</span><span class="meta row-time">${ago(d.updatedAt)==="just now"?"just now":esc(ago(d.updatedAt))+" ago"}</span><span class="row-tags">${tagChip(d)}</span></button>`).join("")}</div></details>`; }).join("");
 }
 document.addEventListener("toggle", e=>{ const g=e.target; if(!g.matches?.("details.mgroup[data-model]") || state.filter.trim()) return;
   const m=g.dataset.model; if(g.open) openModels.add(m); else openModels.delete(m); }, true);
